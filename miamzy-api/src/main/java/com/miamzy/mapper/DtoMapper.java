@@ -39,6 +39,6 @@ public final class DtoMapper {
     }
 
     public static CoursierDTO toDto(Coursier c) {
-        return new CoursierDTO(c.getId(), c.getFirstname(), c.getLastname(), c.getPhone(), c.getEmail());
+        return new CoursierDTO(c.getId(), c.getFirstname(), c.getLastname());
     }
 }

@@ -49,7 +49,7 @@ public class CoursierController {
     }
 
     @GetMapping("/{id}")
-    @Operation(operationId = "getConsumer", summary = "Consulter le profil d'un coursier",
+    @Operation(operationId = "getCoursier", summary = "Consulter le profil d'un coursier",
             description = "Ne renvoie que les champs affichables : jamais l'email, le téléphone ni le mot de passe.")
     @ApiResponse(responseCode = "200", description = "Profil trouvé")
     @ApiResponse(responseCode = "400", description = "Identifiant qui n'est pas un UUID",
