@@ -1,12 +1,24 @@
 package com.miamzy.model.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.UUID;
 
-public class RestaurantDTO  {
+@Schema(name = "Restaurant", description = "Restaurant partenaire")
+public class RestaurantDTO {
+    @Schema(description = "Identifiant du restaurant", example = "7c9e6679-7425-40de-944b-e07fc1f90ae7")
     private UUID id;
+
+    @Schema(example = "Chez Miamzy")
     private String name;
+
+    @Schema(example = "5 place Bellecour, 69002 Lyon")
     private String address;
+
+    @Schema(description = "Téléphone de contact du restaurant", example = "+33 4 78 00 00 00", nullable = true)
     private String phone;
+
+    @Schema(description = "Email de contact du restaurant", example = "contact@chezmiamzy.fr", nullable = true)
     private String email;
 
     public RestaurantDTO() {}

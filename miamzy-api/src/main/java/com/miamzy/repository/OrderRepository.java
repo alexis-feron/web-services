@@ -1,0 +1,13 @@
+package com.miamzy.repository;
+
+import com.miamzy.model.entity.Order;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.UUID;
+
+/** Pour l'instant utilisé seulement pour refuser la suppression d'une ressource encore liée à des commandes. */
+public interface OrderRepository extends JpaRepository<Order, UUID> {
+    boolean existsByConsumer_Id(UUID consumerId);
+    boolean existsByRestaurant_Id(UUID restaurantId);
+    boolean existsByDiscount_Id(UUID discountId);
+}
