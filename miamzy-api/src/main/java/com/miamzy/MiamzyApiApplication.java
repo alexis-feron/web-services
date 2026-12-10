@@ -1,4 +1,4 @@
-package com.miamzy.miamzy_api;
+package com.miamzy;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

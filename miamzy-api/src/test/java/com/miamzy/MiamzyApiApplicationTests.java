@@ -1,4 +1,4 @@
-package com.miamzy.miamzy_api;
+package com.miamzy;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
