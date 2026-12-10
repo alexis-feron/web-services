@@ -1,0 +1,10 @@
+$ sqlite3 -header -column miamzy.db "SELECT lower(hex(id)) AS payment_id, lower(hex(order_id)) AS order_id, idempotency_key, payment_method, amount, strftime('%Y-%m-%d %H:%M:%f', created_at / 1000.0, 'unixepoch') AS created_at_utc FROM payments WHERE idempotency_key IN ('9c1f0e52-3b7a-4d8e-a6f1-2e4b8c7d9f10','4e7d2b19-8a6c-4f3e-b0d5-71c9a2e8f364') ORDER BY created_at;"
+payment_id                        order_id                          idempotency_key                       payment_method  amount  created_at_utc         
+--------------------------------  --------------------------------  ------------------------------------  --------------  ------  -----------------------
+ec77abff947a4b719cf232ad728656da  62a9022296a64a668e1dcf3f37924244  9c1f0e52-3b7a-4d8e-a6f1-2e4b8c7d9f10  CARD            32      2026-12-10 16:04:58.711
+84e5e78cbd1e4f93b96c32f6c4c9dd43  01d227cce00b46198c2ad828ac45a495  4e7d2b19-8a6c-4f3e-b0d5-71c9a2e8f364  CARD            25.6    2026-12-10 16:05:20.686
+
+$ sqlite3 -header -column miamzy.db "SELECT count(*) AS paiements_commande_62a90222 FROM payments WHERE lower(hex(order_id)) = '62a9022296a64a668e1dcf3f37924244';"
+paiements_commande_62a90222
+---------------------------
+1                          

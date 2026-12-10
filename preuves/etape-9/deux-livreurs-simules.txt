@@ -1,0 +1,15 @@
+$ ./scripts/livreurs-demo.sh http://localhost:8081
+Livreur 1 (téléphone qui bugue) : c70e7bad-0b39-411b-82cb-27c3bf9f5936
+Livreur 2 (normal)              : 6888c58b-1e1d-4a96-9899-b709bcd6eef5
+
+Livreur 1 : 100 envois -> 9 x 200, 91 x 429
+Livreur 2 : 3 envois -> 3 x 200, 0 x 429
+Livreur 2, temps de réponse (s) : 0.010750 0.005457 0.018383 
+
+Événements reçus par le client qui suit le livreur 2 (SSE) :
+event:position
+data: {"coursierId":"6888c58b-1e1d-4a96-9899-b709bcd6eef5","latitude":45.75,"longitude":4.85,"recordedAt":"2026-12-10T16:03:59.724167900Z"}
+event:position
+data: {"coursierId":"6888c58b-1e1d-4a96-9899-b709bcd6eef5","latitude":45.752,"longitude":4.85,"recordedAt":"2026-12-10T16:04:04.828819400Z"}
+event:position
+data: {"coursierId":"6888c58b-1e1d-4a96-9899-b709bcd6eef5","latitude":45.7545,"longitude":4.85,"recordedAt":"2026-12-10T16:04:09.944817500Z"}

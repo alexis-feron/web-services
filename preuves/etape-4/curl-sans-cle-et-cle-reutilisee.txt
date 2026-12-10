@@ -1,0 +1,18 @@
+# Commande encore PENDING : df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1
+
+$ curl -i -X POST http://localhost:8081/api/v1/orders/df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1/payments -H "Content-Type: application/json" -d '{"paymentMethod":"CARD"}'   # sans Idempotency-Key
+HTTP/1.1 400 
+Content-Type: application/problem+json
+
+{"detail":"La requête contient des champs invalides, voir 'errors'","instance":"/api/v1/orders/df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1/payments","status":400,"title":"Bad Request","errors":[{"field":"Idempotency-Key","message":"header obligatoire pour payer : générez une clé unique (ex. un UUID) pour ce paiement et renvoyez la même clé si vous réessayez"}]}
+
+
+$ curl -s http://localhost:8081/api/v1/orders/df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1   # la commande n'a pas été payée
+{"id":"df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1","name":"1x Ramen tonkotsu","price":15.9,"totalPrice":15.9,"status":"PENDING","createdAt":"2026-12-10T16:05:33.752Z","discountId":null,"consumerId":"0de52e34-7e20-46e7-9a45-b5e729cd5654","restaurantId":"3c7be0ef-109a-42ac-8315-66a65acd6a06","coursierId":null}
+
+$ curl -i -X POST http://localhost:8081/api/v1/orders/df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1/payments -H 'Idempotency-Key: 9c1f0e52-3b7a-4d8e-a6f1-2e4b8c7d9f10' -H "Content-Type: application/json" -d '{"paymentMethod":"CARD"}'   # clé déjà utilisée pour une autre commande
+HTTP/1.1 409 
+Content-Type: application/problem+json
+
+{"detail":"Cette clé d'idempotence a déjà servi pour un autre paiement : générez une nouvelle clé pour une nouvelle requête","instance":"/api/v1/orders/df360ca8-8fbb-4b0b-a6ba-a7dd0011e9d1/payments","status":409,"title":"Conflict"}
+

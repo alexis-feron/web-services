@@ -1,0 +1,16 @@
+$ sqlite3 -header -column miamzy.db "SELECT name AS colonne, type, "notnull" AS non_null FROM pragma_table_info('consumers');"
+colonne    type          non_null
+---------  ------------  --------
+id         BLOB          1       
+address    varchar(255)  0       
+email      varchar(255)  1       
+firstname  varchar(255)  1       
+lastname   varchar(255)  1       
+password   varchar(255)  1       
+phone      varchar(255)  0       
+
+$ sqlite3 -header -column miamzy.db "SELECT lower(hex(id)) AS id_hex, firstname, lastname, email, phone, substr(password,1,20)||'...' AS password, address FROM consumers;"
+id_hex                            firstname  lastname  email                       phone              password                 address                      
+--------------------------------  ---------  --------  --------------------------  -----------------  -----------------------  -----------------------------
+1fa19e7654374ec0a33929d770423baf  Camille    Martin    camille.martin@example.com  +33 6 12 34 56 78  $2a$10$iMH6z4zFP35e8...  3 avenue Foch, 69006 Lyon    
+932ff3029f71412e8a4f79d8c29416ce  Lucas      Bernard   lucas.bernard@example.com   +33 6 98 76 54 32  $2a$10$1K0UboZFvpZQy...  7 rue Victor Hugo, 69002 Lyon

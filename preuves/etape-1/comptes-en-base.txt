@@ -1,0 +1,9 @@
+$ sqlite3 -header -column miamzy.db "SELECT 'restaurants' AS table_name, count(*) AS lignes FROM restaurants UNION ALL SELECT 'consumers', count(*) FROM consumers UNION ALL SELECT 'coursiers', count(*) FROM coursiers UNION ALL SELECT 'discounts', count(*) FROM discounts UNION ALL SELECT 'orders', count(*) FROM orders UNION ALL SELECT 'payments', count(*) FROM payments;"
+table_name   lignes
+-----------  ------
+restaurants  24    
+consumers    40    
+coursiers    8     
+discounts    4     
+orders       5000  
+payments     4753  

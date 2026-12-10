@@ -1,0 +1,4 @@
+Hibernate: select o1_0.id,o1_0.consumer_id,o1_0.coursier_id,o1_0.created_at,o1_0.discount_id,o1_0.name,o1_0.price,o1_0.restaurant_id,o1_0.status,o1_0.total_price from orders o1_0 order by o1_0.created_at desc limit ? offset ?
+binding parameter (1:INTEGER) <- [100]
+binding parameter (2:INTEGER) <- [0]
+Hibernate: select count(o1_0.id) from orders o1_0

@@ -1,0 +1,4 @@
+$ sqlite3 -header -column miamzy.db "SELECT lower(hex(id)) AS id_hex, firstname, lastname, email, phone, substr(password,1,20)||'...' AS password FROM coursiers WHERE lower(hex(id)) = '440ca68647fc48769f5e7e68a578eead';"
+id_hex                            firstname  lastname  email                      phone              password               
+--------------------------------  ---------  --------  -------------------------  -----------------  -----------------------
+440ca68647fc48769f5e7e68a578eead  Chloé      Petit     coursier.chloe0@miamzy.fr  +33 7 38 25 81 67  $2a$10$x4MRKycJjwF4s...

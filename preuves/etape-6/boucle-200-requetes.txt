@@ -1,0 +1,15 @@
+$ ./scripts/rate-limit-demo.sh http://localhost:8081
+Client 1 (127.0.0.1) : 200 requêtes -> 71 x 200, 129 x 429
+
+Réponse 429 du client 1 :
+HTTP/1.1 429 
+Retry-After: 1
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Trop de requêtes : limite de 60 requêtes par minute dépassée, réessayez dans 1 s","instance":"/api/v1/restaurants","status":429,"title":"Too Many Requests"}
+
+Client 2 (::1, autre adresse IP), pendant que le client 1 est bloqué :
+HTTP 200
+
+Requêtes SQL 'select ... from restaurants' avant la boucle : 73
+200 requêtes HTTP -> 77 x 200, 123 x 429
+Requêtes SQL 'select ... from restaurants' après la boucle : 150 (+77)
