@@ -1,25 +1,36 @@
 package com.miamzy.model.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.util.UUID;
 
+/**
+ * Profil public d'un consommateur, tel que l'écran du profil a le droit de l'afficher.
+ * Liste blanche volontaire : email, téléphone et mot de passe ne sortent jamais de l'API.
+ * Un champ ajouté demain à l'entité Consumer n'apparaît ici que si on l'ajoute explicitement.
+ */
+@Schema(name = "Consumer", description = "Profil d'un consommateur (sans email, téléphone ni mot de passe)")
 public class ConsumerDTO {
 
+    @Schema(description = "Identifiant du consommateur", example = "3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10")
     private UUID id;
+
+    @Schema(example = "Camille")
     private String firstname;
+
+    @Schema(example = "Martin")
     private String lastname;
-    private String email;
+
+    @Schema(description = "Adresse de livraison", example = "12 rue de la Paix, 75002 Paris")
     private String address;
-    private String phone;
 
     public ConsumerDTO() {}
 
-    public ConsumerDTO(UUID id, String firstname, String lastname, String email, String address, String phone) {
+    public ConsumerDTO(UUID id, String firstname, String lastname, String address) {
         this.id = id;
         this.firstname = firstname;
         this.lastname = lastname;
-        this.email = email;
         this.address = address;
-        this.phone = phone;
     }
 
     public UUID getId() {
@@ -41,20 +52,6 @@ public class ConsumerDTO {
     }
     public void setLastname(String lastname) {
         this.lastname = lastname;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-    public void setPhone(String phone) {
-        this.phone = phone;
     }
 
     public String getAddress() {
