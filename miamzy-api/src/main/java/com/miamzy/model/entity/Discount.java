@@ -20,6 +20,10 @@ public class Discount {
     @Column(nullable = false)
     private DiscountType discountType;
 
+    /** Code promo saisi par l'utilisateur (ex. MIAMZY20), stocké en majuscules. Optionnel : une remise peut n'avoir que son id. */
+    @Column(unique = true, length = 30)
+    private String code;
+
     public Discount() {}
 
     public UUID getId() { return id; }
@@ -30,4 +34,7 @@ public class Discount {
 
     public DiscountType getDiscountType() { return discountType; }
     public void setDiscountType(DiscountType discountType) { this.discountType = discountType; }
+
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
 }

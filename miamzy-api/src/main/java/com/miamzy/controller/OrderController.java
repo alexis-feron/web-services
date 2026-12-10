@@ -2,10 +2,13 @@ package com.miamzy.controller;
 
 import com.miamzy.model.dto.ErrorDTO;
 import com.miamzy.model.dto.OrderDTO;
+import com.miamzy.model.dto.PaymentDTO;
 import com.miamzy.model.dto.request.OrderCreateRequest;
 import com.miamzy.model.dto.request.OrderPayRequest;
 import com.miamzy.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -79,17 +82,42 @@ public class OrderController {
                 .body(created);
     }
 
-    @PostMapping("/orders/{id}/pay")
+    @PostMapping("/orders/{id}/payments")
     @Operation(operationId = "payOrder", summary = "Payer une commande",
-            description = "Passe la commande du statut PENDING à PAID.")
-    @ApiResponse(responseCode = "200", description = "Commande payée")
-    @ApiResponse(responseCode = "400", description = "Moyen de paiement invalide ou identifiant invalide",
+            description = "Crée le paiement et passe la commande du statut PENDING à PAID. Rejouable : le header "
+                    + "Idempotency-Key est obligatoire. Renvoyer la même requête avec la même clé ne débite qu'une fois "
+                    + "et renvoie exactement la même réponse (même code, même corps, même Location).")
+    @ApiResponse(responseCode = "201", description = "Paiement créé (ou réponse rejouée si la clé a déjà servi pour ce paiement)",
+            headers = @Header(name = "Location", description = "URL du paiement"))
+    @ApiResponse(responseCode = "400", description = "Header Idempotency-Key absent, moyen de paiement invalide ou identifiant invalide",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Commande introuvable",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
-    @ApiResponse(responseCode = "409", description = "La commande est déjà payée ou annulée",
+    @ApiResponse(responseCode = "409", description = "Commande déjà payée ou annulée, ou clé d'idempotence déjà utilisée pour un autre paiement",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
-    public OrderDTO pay(@PathVariable UUID id, @Valid @RequestBody OrderPayRequest request) {
-        return service.pay(id, request);
+    public ResponseEntity<PaymentDTO> pay(
+            @PathVariable UUID id,
+            @Parameter(in = ParameterIn.HEADER, name = OrderService.IDEMPOTENCY_HEADER, required = true,
+                    description = "Clé unique générée par le client pour ce paiement (ex. un UUID), renvoyée à l'identique en cas de nouvel essai")
+            @RequestHeader(name = OrderService.IDEMPOTENCY_HEADER, required = false) String idempotencyKey,
+            @Valid @RequestBody OrderPayRequest request) {
+        PaymentDTO payment = service.pay(id, idempotencyKey, request);
+        return ResponseEntity
+                .created(ServletUriComponentsBuilder.fromCurrentContextPath()
+                        .path(ApiDocs.API_V1 + "/orders/{orderId}/payments/{paymentId}")
+                        .buildAndExpand(id, payment.id())
+                        .toUri())
+                .body(payment);
+    }
+
+    @GetMapping("/orders/{orderId}/payments/{paymentId}")
+    @Operation(operationId = "getPayment", summary = "Consulter un paiement")
+    @ApiResponse(responseCode = "200", description = "Paiement trouvé")
+    @ApiResponse(responseCode = "400", description = "Identifiant qui n'est pas un UUID",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "404", description = "Paiement introuvable pour cette commande",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    public PaymentDTO getPayment(@PathVariable UUID orderId, @PathVariable UUID paymentId) {
+        return service.getPayment(orderId, paymentId);
     }
 }

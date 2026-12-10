@@ -20,7 +20,7 @@ public final class DtoMapper {
     }
 
     public static DiscountDTO toDto(Discount d) {
-        return new DiscountDTO(d.getId(), d.getDiscount(), d.getDiscountType());
+        return new DiscountDTO(d.getId(), d.getDiscount(), d.getDiscountType(), d.getCode());
     }
 
     public static OrderDTO toDto(Order o) {
@@ -36,6 +36,11 @@ public final class DtoMapper {
                 o.getRestaurant().getId(),
                 o.getCoursier() != null ? o.getCoursier().getId() : null
         );
+    }
+
+    public static PaymentDTO toDto(Payment p) {
+        return new PaymentDTO(p.getId(), p.getOrder().getId(), p.getAmount(), p.getPaymentMethod(),
+                p.getOrder().getStatus(), p.getCreatedAt());
     }
 
     public static CoursierDTO toDto(Coursier c) {

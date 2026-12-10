@@ -23,5 +23,10 @@ public record OrderCreateRequest(
         @NotNull UUID consumerId,
 
         @Schema(description = "Identifiant d'une remise optionnelle à appliquer", nullable = true)
-        UUID discountId
+        UUID discountId,
+
+        @Schema(description = "Code promo optionnel saisi par l'utilisateur (insensible à la casse). "
+                + "Ajouté sans casser la v1 : une commande sans code se crée exactement comme avant.",
+                example = "MIAMZY20", nullable = true)
+        @Size(max = 30) String promoCode
 ) {}

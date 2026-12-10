@@ -46,9 +46,14 @@ public class DiscountService {
         if (request.discountType() == DiscountType.PERCENTAGE && request.discount().compareTo(MAX_PERCENTAGE) > 0) {
             throw new InvalidFieldException("discount", "un pourcentage de remise ne peut pas dépasser 100");
         }
+        String code = request.code() == null ? null : request.code().toUpperCase();
+        if (code != null && discounts.existsByCode(code)) {
+            throw new ConflictException("Le code promo " + code + " existe déjà");
+        }
         Discount discount = new Discount();
         discount.setDiscount(request.discount());
         discount.setDiscountType(request.discountType());
+        discount.setCode(code);
         return DtoMapper.toDto(discounts.save(discount));
     }
 

@@ -18,12 +18,24 @@ public class DiscountDTO {
     @Schema(description = "PERCENTAGE = pourcentage du prix, FIXED = montant fixe en euros")
     private DiscountType discountType;
 
+    @Schema(description = "Code promo à saisir dans l'appli (ajouté sans casser la v1, peut être absent)",
+            example = "MIAMZY20", nullable = true)
+    private String code;
+
     public DiscountDTO() {}
 
-    public DiscountDTO(UUID id, BigDecimal discount, DiscountType discountType) {
+    public DiscountDTO(UUID id, BigDecimal discount, DiscountType discountType, String code) {
         this.id = id;
         this.discount = discount;
         this.discountType = discountType;
+        this.code = code;
+    }
+
+    public String getCode() {
+        return code;
+    }
+    public void setCode(String code) {
+        this.code = code;
     }
 
     public UUID getId() {

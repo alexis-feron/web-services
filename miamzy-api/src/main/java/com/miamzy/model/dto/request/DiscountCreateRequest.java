@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import java.math.BigDecimal;
 
@@ -16,5 +17,10 @@ public record DiscountCreateRequest(
         BigDecimal discount,
 
         @Schema(description = "PERCENTAGE ou FIXED", example = "PERCENTAGE")
-        @NotNull DiscountType discountType
+        @NotNull DiscountType discountType,
+
+        @Schema(description = "Code promo optionnel, 3 à 30 lettres, chiffres, - ou _. Enregistré en majuscules, unique.",
+                example = "MIAMZY20", nullable = true)
+        @Pattern(regexp = "^[A-Za-z0-9_-]{3,30}$", message = "doit faire 3 à 30 caractères : lettres, chiffres, - ou _")
+        String code
 ) {}
