@@ -6,3 +6,12 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    environment:
+      # La base SQLite est écrite dans le volume, pas dans la couche du conteneur
+      SPRING_DATASOURCE_URL: jdbc:sqlite:/app/data/miamzy.db?foreign_keys=on
+    volumes:
+      - miamzy-data:/app/data
+
+volumes:
+  # Survit aux rebuilds et à `docker compose down` (supprimé seulement par `docker compose down -v`)
+  miamzy-data:

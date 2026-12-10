@@ -13,6 +13,8 @@ RUN ./mvnw -B package -DskipTests
 # --- Étape 2 : image d'exécution, plus légère (JRE seulement) ---
 FROM eclipse-temurin:27-jre
 WORKDIR /app
+# Dossier de la base SQLite, monté en volume par docker-compose
+RUN mkdir -p /app/data
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
