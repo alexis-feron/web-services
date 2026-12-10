@@ -2,6 +2,12 @@
 
 API de la startup de livraison de repas du cours.
 
+## Lancer le projet
+
+```
+docker-compose up -d
+```
+
 ## Documentation
 
 - Le journal de décisions est dans le fichier DECISIONS.md
