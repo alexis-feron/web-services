@@ -67,7 +67,7 @@ public class OrderDTO {
         return coursierId;
     }
 
-    public void setCoursierId(UUID coursier) {
+    public void setCoursierId(UUID coursierId) {
         this.coursierId = coursierId;
     }
 
