@@ -1,0 +1,6 @@
+openapi: 3
+
+info:
+  title: Order application
+  version: 0.0.1
+

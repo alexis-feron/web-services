@@ -23,7 +23,6 @@ public class Coursier {
     @Column(nullable = false)
     private String password;
 
-    private String position;
     private String phone;
 
     public Coursier() {}
@@ -42,9 +41,6 @@ public class Coursier {
 
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
-
-    public String getPosition() { return position; }
-    public void setPosition(String position) { this.position = position; }
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }

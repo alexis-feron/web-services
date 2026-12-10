@@ -1,11 +1,10 @@
 package com.miamzy.mapper;
 
-import com.miamzy.model.dto.ConsumerDTO;
-import com.miamzy.model.dto.DiscountDTO;
-import com.miamzy.model.dto.RestaurantDTO;
-import com.miamzy.model.entity.Consumer;
-import com.miamzy.model.entity.Discount;
-import com.miamzy.model.entity.Restaurant;
+import com.miamzy.model.dto.*;
+import com.miamzy.model.entity.*;
+
+import java.math.BigDecimal;
+import java.util.UUID;
 
 /** Conversion entité → DTO. Les entités ne sortent jamais telles quelles des controllers. */
 public final class DtoMapper {
@@ -22,5 +21,24 @@ public final class DtoMapper {
 
     public static DiscountDTO toDto(Discount d) {
         return new DiscountDTO(d.getId(), d.getDiscount(), d.getDiscountType());
+    }
+
+    public static OrderDTO toDto(Order o) {
+        return new OrderDTO(
+                o.getId(),
+                o.getName(),
+                o.getPrice(),
+                o.getTotalPrice(),
+                o.getStatus(),
+                o.getCreatedAt(),
+                o.getDiscount() != null ? o.getDiscount().getId() : null,
+                o.getConsumer().getId(),
+                o.getRestaurant().getId(),
+                o.getCoursier() != null ? o.getCoursier().getId() : null
+        );
+    }
+
+    public static CoursierDTO toDto(Coursier c) {
+        return new CoursierDTO(c.getId(), c.getFirstname(), c.getLastname(), c.getPhone(), c.getEmail());
     }
 }

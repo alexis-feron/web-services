@@ -10,4 +10,5 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     boolean existsByConsumer_Id(UUID consumerId);
     boolean existsByRestaurant_Id(UUID restaurantId);
     boolean existsByDiscount_Id(UUID discountId);
+    boolean existsByCoursier_Id(UUID coursierId);
 }
