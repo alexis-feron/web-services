@@ -1,6 +1,1561 @@
-openapi: 3
-
+openapi: 3.1.0
 info:
-  title: Order application
-  version: 0.0.1
+  title: API Miamzy
+  description: |
+    API de la startup de livraison de repas Miamzy.
 
+    Conventions :
+    - toutes les routes sont sous /api/v1 ;
+    - montants en euros, nombres décimaux à 2 décimales max (ex. 12.50) ;
+    - dates au format ISO 8601 en UTC (ex. 2026-12-10T12:30:00Z) ;
+    - identifiants : UUID ;
+    - listes paginées : page (à partir de 0), size (20 par défaut, 100 max), sort ;
+    - toutes les erreurs ont la même forme : RFC 9457, application/problem+json (schéma Error).
+  version: v1
+servers:
+- url: /
+  description: Serveur qui sert cette documentation
+tags:
+- name: Consumers
+  description: Comptes et profils des consommateurs (appli mobile)
+- name: Discounts
+  description: Remises (gestion back-office)
+- name: Coursiers
+  description: Comptes et profils des coursiers (appli mobile)
+- name: Restaurants
+  description: "Restaurants partenaires : consultation (appli) et gestion (back-office)"
+- name: Orders
+  description: "Commandes : création dans un restaurant, consultation et paiement"
+- name: Positions des coursiers
+  description: Suivi en temps réel des livreurs (bonus)
+paths:
+  /api/v1/coursiers/{id}/position:
+    get:
+      tags:
+      - Positions des coursiers
+      summary: Lire la dernière position d'un livreur (client)
+      operationId: getCoursierPosition
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Dernière position connue
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CoursierPosition"
+        "404":
+          description: Coursier introuvable ou position encore inconnue
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags:
+      - Positions des coursiers
+      summary: Envoyer sa position (livreur)
+      description: "Remplace la position courante du livreur : seule la dernière est\
+        \ gardée. Prévu pour un envoi toutes les 5 secondes. Limite par livreur :\
+        \ rafale de 3, puis 1 position par seconde."
+      operationId: updateCoursierPosition
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PositionUpdate"
+        required: true
+      responses:
+        "200":
+          description: Position enregistrée et diffusée aux clients abonnés
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CoursierPosition"
+        "400":
+          description: "Latitude ou longitude absente ou hors limites, JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Trop de positions envoyées par ce livreur
+          headers:
+            Retry-After:
+              description: Secondes à attendre avant de réessayer
+              style: simple
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/restaurants:
+    get:
+      tags:
+      - Restaurants
+      summary: Lister les restaurants
+      description: "Paginé : 20 par page par défaut, 100 maximum (une taille supé\
+        rieure est ramenée à 100). Pages numérotées à partir de 0. Tri par nom par\
+        \ défaut, ex. sort=name,desc."
+      operationId: listRestaurants
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "name,ASC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Une page de restaurants
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelRestaurant"
+        "400":
+          description: Paramètre de tri ou de pagination invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags:
+      - Restaurants
+      summary: Créer un restaurant (back-office)
+      operationId: createRestaurant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestaurantCreate"
+        required: true
+      responses:
+        "201":
+          description: Restaurant créé
+          headers:
+            Location:
+              description: URL du restaurant créé
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Restaurant"
+        "400":
+          description: "Champ manquant ou invalide, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/restaurants/{restaurantId}/orders:
+    post:
+      tags:
+      - Orders
+      summary: Créer une commande dans un restaurant
+      description: Calcule automatiquement le prix total si une remise est fournie.
+        La commande démarre au statut PENDING.
+      operationId: createOrder
+      parameters:
+      - name: restaurantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCreate"
+        required: true
+      responses:
+        "201":
+          description: Commande créée
+          headers:
+            Location:
+              description: URL de la commande créée
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: "Champ manquant ou invalide, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Restaurant, consommateur ou remise introuvable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/orders/{id}/payments:
+    post:
+      tags:
+      - Orders
+      summary: Payer une commande
+      description: "Crée le paiement et passe la commande du statut PENDING à PAID.\
+        \ Rejouable : le header Idempotency-Key est obligatoire. Renvoyer la même\
+        \ requête avec la même clé ne débite qu'une fois et renvoie exactement la\
+        \ même réponse (même code, même corps, même Location)."
+      operationId: payOrder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: "Clé unique générée par le client pour ce paiement (ex. un UUID),\
+          \ renvoyée à l'identique en cas de nouvel essai"
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPay"
+        required: true
+      responses:
+        "201":
+          description: Paiement créé (ou réponse rejouée si la clé a déjà servi pour
+            ce paiement)
+          headers:
+            Location:
+              description: URL du paiement
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "400":
+          description: "Header Idempotency-Key absent, moyen de paiement invalide\
+            \ ou identifiant invalide"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Commande introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Commande déjà payée ou annulée, ou clé d'idempotence déjà\
+            \ utilisée pour un autre paiement"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/discounts:
+    get:
+      tags:
+      - Discounts
+      summary: Lister les remises
+      description: "Paginé : 20 par page par défaut, 100 maximum (une taille supé\
+        rieure est ramenée à 100). Pages numérotées à partir de 0."
+      operationId: listDiscounts
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "discountType,ASC"
+          - "discount,ASC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Une page de remises
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelDiscount"
+        "400":
+          description: Paramètre de tri ou de pagination invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags:
+      - Discounts
+      summary: Créer une remise (back-office)
+      description: "PERCENTAGE : discount entre 0 (exclu) et 100. FIXED : discount\
+        \ en euros, 2 décimales max."
+      operationId: createDiscount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountCreate"
+        required: true
+      responses:
+        "201":
+          description: Remise créée
+          headers:
+            Location:
+              description: URL de la remise créée
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: "Champ manquant ou invalide (ex. pourcentage > 100), ou JSON\
+            \ illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/coursiers:
+    post:
+      tags:
+      - Coursiers
+      summary: Créer un compte coursier
+      description: "Le mot de passe est haché (BCrypt) avant stockage. La réponse\
+        \ ne contient ni email, ni téléphone, ni mot de passe."
+      operationId: createCoursier
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoursierCreate"
+        required: true
+      responses:
+        "201":
+          description: Compte créé
+          headers:
+            Location:
+              description: URL du profil créé
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Coursier"
+        "400":
+          description: "Champ manquant ou invalide, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Un compte existe déjà avec cet email
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/consumers:
+    post:
+      tags:
+      - Consumers
+      summary: Créer un compte consommateur
+      description: "Le mot de passe est haché (BCrypt) avant stockage. La réponse\
+        \ ne contient ni email, ni téléphone, ni mot de passe."
+      operationId: createConsumer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsumerCreate"
+        required: true
+      responses:
+        "201":
+          description: Compte créé
+          headers:
+            Location:
+              description: URL du profil créé
+              style: simple
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Consumer"
+        "400":
+          description: "Champ manquant ou invalide, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Un compte existe déjà avec cet email
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/restaurants/{id}:
+    get:
+      tags:
+      - Restaurants
+      summary: Consulter un restaurant
+      operationId: getRestaurant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Restaurant trouvé
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Restaurant"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+      - Restaurants
+      summary: Supprimer un restaurant (back-office)
+      description: Refusé si le restaurant a déjà des commandes (historique à conserver).
+      operationId: deleteRestaurant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Restaurant supprimé
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Le restaurant a des commandes
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      tags:
+      - Restaurants
+      summary: Modifier un restaurant (back-office)
+      description: "Mise à jour partielle : seuls les champs envoyés sont modifié\
+        s."
+      operationId: updateRestaurant
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestaurantUpdate"
+        required: true
+      responses:
+        "200":
+          description: Restaurant mis à jour
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Restaurant"
+        "400":
+          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/coursiers/{id}:
+    get:
+      tags:
+      - Coursiers
+      summary: Consulter le profil d'un coursier
+      description: "Ne renvoie que les champs affichables : jamais l'email, le té\
+        léphone ni le mot de passe."
+      operationId: getCoursier
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Profil trouvé
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Coursier"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+      - Coursiers
+      summary: Supprimer son compte
+      description: Refusé si le coursier a déjà passé des commandes (historique à
+        conserver).
+      operationId: deleteCoursier
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Compte supprimé
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Le coursier a des commandes
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      tags:
+      - Coursiers
+      summary: Modifier son profil
+      description: "Mise à jour partielle : seuls les champs envoyés sont modifié\
+        s. L'email et le mot de passe ne se changent pas ici."
+      operationId: updateCoursier
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoursierUpdate"
+        required: true
+      responses:
+        "200":
+          description: Profil mis à jour
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Coursier"
+        "400":
+          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/consumers/{id}:
+    get:
+      tags:
+      - Consumers
+      summary: Consulter le profil d'un consommateur
+      description: "Ne renvoie que les champs affichables : jamais l'email, le té\
+        léphone ni le mot de passe."
+      operationId: getConsumer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Profil trouvé
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Consumer"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Consommateur introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+      - Consumers
+      summary: Supprimer son compte
+      description: Refusé si le consommateur a déjà passé des commandes (historique
+        à conserver).
+      operationId: deleteConsumer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Compte supprimé
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Consommateur introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Le consommateur a des commandes
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      tags:
+      - Consumers
+      summary: Modifier son profil
+      description: "Mise à jour partielle : seuls les champs envoyés sont modifié\
+        s. L'email et le mot de passe ne se changent pas ici."
+      operationId: updateConsumer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsumerUpdate"
+        required: true
+      responses:
+        "200":
+          description: Profil mis à jour
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Consumer"
+        "400":
+          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Consommateur introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/orders:
+    get:
+      tags:
+      - Orders
+      summary: Lister les commandes
+      description: "Paginé : 20 par page par défaut, 100 maximum. Tri par date de\
+        \ création décroissante par défaut."
+      operationId: listOrders
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "createdAt,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Une page de commandes
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelOrder"
+        "400":
+          description: Paramètre de tri ou de pagination invalide
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/orders/{orderId}/payments/{paymentId}:
+    get:
+      tags:
+      - Orders
+      summary: Consulter un paiement
+      operationId: getPayment
+      parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Paiement trouvé
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Paiement introuvable pour cette commande
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/orders/{id}:
+    get:
+      tags:
+      - Orders
+      summary: Consulter une commande
+      operationId: getOrder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Commande trouvée
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Commande introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/discounts/{id}:
+    get:
+      tags:
+      - Discounts
+      summary: Consulter une remise
+      operationId: getDiscount
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Remise trouvée
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Remise introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags:
+      - Discounts
+      summary: Supprimer une remise (back-office)
+      description: Refusé si la remise a déjà été appliquée à des commandes.
+      operationId: deleteDiscount
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Remise supprimée
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Remise introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: La remise est utilisée par des commandes
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/coursiers/{id}/position-events:
+    get:
+      tags:
+      - Positions des coursiers
+      summary: Suivre un livreur en temps réel (Server-Sent Events)
+      description: "Flux text/event-stream : un événement « position » tout de suite\
+        \ (dernière position connue), puis un à chaque nouvelle position du livreur.\
+        \ Connexion fermée par le serveur après 30 minutes : le client se reconnecte\
+        \ (EventSource le fait automatiquement)."
+      operationId: streamCoursierPosition
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Flux d'événements « position » (données au format CoursierPosition)
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/CoursierPosition"
+        "404":
+          description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    PositionUpdate:
+      type: object
+      description: Position GPS envoyée par le téléphone du livreur
+      properties:
+        latitude:
+          type: number
+          format: double
+          description: Latitude en degrés décimaux (WGS 84)
+          example: 45.764
+          maximum: 90
+          minimum: -90
+        longitude:
+          type: number
+          format: double
+          description: Longitude en degrés décimaux (WGS 84)
+          example: 4.8357
+          maximum: 180
+          minimum: -180
+      required:
+      - latitude
+      - longitude
+    Error:
+      type: object
+      description: "Erreur au format RFC 9457 (application/problem+json), identique\
+        \ pour toutes les routes"
+      properties:
+        title:
+          type: string
+          description: Libellé court du statut HTTP
+          example: Not Found
+        status:
+          type: integer
+          format: int32
+          description: Code HTTP
+          example: 404
+        detail:
+          type: string
+          description: Explication lisible de ce qui ne va pas et de quoi corriger
+          example: Restaurant 7c9e6679-7425-40de-944b-e07fc1f90ae7 introuvable
+        instance:
+          type: string
+          description: Chemin de la requête
+          example: /api/v1/restaurants/7c9e6679-7425-40de-944b-e07fc1f90ae7
+        errors:
+          type:
+          - array
+          - "null"
+          description: "Présent seulement pour les erreurs de validation : un élé\
+            ment par champ à corriger"
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      properties:
+        field:
+          type: string
+          example: name
+        message:
+          type: string
+          example: ne doit pas être vide
+    CoursierPosition:
+      type: object
+      description: Dernière position connue d'un livreur
+      properties:
+        coursierId:
+          type: string
+          format: uuid
+          description: Identifiant du livreur
+        latitude:
+          type: number
+          format: double
+          description: Latitude en degrés décimaux
+          example: 45.764
+        longitude:
+          type: number
+          format: double
+          description: Longitude en degrés décimaux
+          example: 4.8357
+        recordedAt:
+          type: string
+          format: date-time
+          description: "Date de réception par l'API (ISO 8601, UTC)"
+    RestaurantCreate:
+      type: object
+      description: Création d'un restaurant (back-office)
+      properties:
+        name:
+          type: string
+          example: Chez Miamzy
+          maxLength: 150
+          minLength: 0
+        address:
+          type: string
+          example: "5 place Bellecour, 69002 Lyon"
+          maxLength: 255
+          minLength: 0
+        phone:
+          type: string
+          example: +33 4 78 00 00 00
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+        email:
+          type: string
+          format: email
+          example: contact@chezmiamzy.fr
+          maxLength: 255
+          minLength: 0
+      required:
+      - address
+      - name
+    Restaurant:
+      type: object
+      description: Restaurant partenaire
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant du restaurant
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        name:
+          type: string
+          example: Chez Miamzy
+        address:
+          type: string
+          example: "5 place Bellecour, 69002 Lyon"
+        phone:
+          type:
+          - string
+          - "null"
+          description: Téléphone de contact du restaurant
+          example: +33 4 78 00 00 00
+        email:
+          type:
+          - string
+          - "null"
+          description: Email de contact du restaurant
+          example: contact@chezmiamzy.fr
+    OrderCreate:
+      type: object
+      description: Création d'une commande dans un restaurant
+      properties:
+        name:
+          type: string
+          description: Description des articles commandés
+          example: "2x Tacos XL, 1x Tiramisu"
+          maxLength: 255
+          minLength: 0
+        price:
+          type: number
+          description: Montant brut de la commande en euros
+          example: 24.5
+          exclusiveMinimum: 0
+        consumerId:
+          type: string
+          format: uuid
+          description: Identifiant du consommateur qui passe la commande
+          example: 3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10
+        discountId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Identifiant d'une remise optionnelle à appliquer
+        promoCode:
+          type:
+          - string
+          - "null"
+          description: "Code promo optionnel saisi par l'utilisateur (insensible à\
+            \ la casse). Ajouté sans casser la v1 : une commande sans code se cré\
+            e exactement comme avant."
+          example: MIAMZY20
+          maxLength: 30
+          minLength: 0
+      required:
+      - consumerId
+      - name
+      - price
+    Order:
+      type: object
+      description: Commande passée par un consommateur dans un restaurant
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant de la commande
+          example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+        name:
+          type: string
+          description: Libellé / contenu de la commande
+          example: Menu Burger Classique + Frites
+        price:
+          type: number
+          description: Prix initial avant remise en euros
+          example: 18.5
+        totalPrice:
+          type: number
+          description: Prix final à payer après remise en euros
+          example: 15.72
+        status:
+          type: string
+          description: Statut actuel de la commande
+          enum:
+          - PENDING
+          - PAID
+          - DELIVERING
+          - DELIVERED
+          - CANCELLED
+          example: PENDING
+        createdAt:
+          type: string
+          format: date-time
+          description: Date de création de la commande
+        discountId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Identifiant de la remise appliquée
+        consumerId:
+          type: string
+          format: uuid
+          description: Identifiant du consommateur
+        restaurantId:
+          type: string
+          format: uuid
+          description: Identifiant du restaurant
+        coursierId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Identifiant du coursier assigné
+    OrderPay:
+      type: object
+      description: Informations de paiement d'une commande
+      properties:
+        paymentMethod:
+          type: string
+          description: Moyen de paiement
+          example: CARD
+          minLength: 1
+          pattern: ^(CARD|APPLE_PAY|GOOGLE_PAY)$
+      required:
+      - paymentMethod
+    Payment:
+      type: object
+      description: Paiement d'une commande
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant du paiement
+        orderId:
+          type: string
+          format: uuid
+          description: Commande payée
+        amount:
+          type: number
+          description: Montant débité en euros (prix après remise)
+          example: 19.6
+        paymentMethod:
+          type: string
+          description: Moyen de paiement
+          example: CARD
+        orderStatus:
+          type: string
+          description: Statut de la commande après le paiement
+          enum:
+          - PENDING
+          - PAID
+          - DELIVERING
+          - DELIVERED
+          - CANCELLED
+          example: PAID
+        createdAt:
+          type: string
+          format: date-time
+          description: "Date du paiement (ISO 8601, UTC)"
+    DiscountCreate:
+      type: object
+      description: Création d'une remise (back-office)
+      properties:
+        discount:
+          type: number
+          description: "PERCENTAGE : pourcentage entre 0 (exclu) et 100. FIXED : montant\
+            \ en euros, 2 décimales max."
+          example: 15.0
+          exclusiveMinimum: 0
+        discountType:
+          type: string
+          description: PERCENTAGE ou FIXED
+          enum:
+          - PERCENTAGE
+          - FIXED
+          example: PERCENTAGE
+        code:
+          type:
+          - string
+          - "null"
+          description: "Code promo optionnel, 3 à 30 lettres, chiffres, - ou _. Enregistré\
+            \ en majuscules, unique."
+          example: MIAMZY20
+          pattern: "^[A-Za-z0-9_-]{3,30}$"
+      required:
+      - discount
+      - discountType
+    Discount:
+      type: object
+      description: Remise applicable à une commande
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant de la remise
+          example: a1b2c3d4-0000-4000-8000-000000000001
+        discount:
+          type: number
+          description: "Valeur de la remise. PERCENTAGE : pourcentage entre 0 (exclu)\
+            \ et 100. FIXED : montant en euros, 2 décimales max."
+          example: 15.0
+        discountType:
+          type: string
+          description: "PERCENTAGE = pourcentage du prix, FIXED = montant fixe en\
+            \ euros"
+          enum:
+          - PERCENTAGE
+          - FIXED
+        code:
+          type:
+          - string
+          - "null"
+          description: "Code promo à saisir dans l'appli (ajouté sans casser la v1,\
+            \ peut être absent)"
+          example: MIAMZY20
+    CoursierCreate:
+      type: object
+      description: Inscription d'un coursier
+      properties:
+        firstname:
+          type: string
+          example: Camille
+          maxLength: 100
+          minLength: 0
+        lastname:
+          type: string
+          example: Martin
+          maxLength: 100
+          minLength: 0
+        email:
+          type: string
+          format: email
+          example: camille.martin@example.com
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+          description: "Mot de passe en clair, haché (BCrypt) avant stockage. 8 caractè\
+            res minimum."
+          example: motdepasse123
+          maxLength: 72
+          minLength: 8
+          writeOnly: true
+        phone:
+          type: string
+          example: +33 6 12 34 56 78
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+      required:
+      - email
+      - firstname
+      - lastname
+      - password
+    Coursier:
+      type: object
+      description: "Profil d'un coursier (sans email, téléphone ni mot de passe)"
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant du coursier
+          example: 5d2f8a90-1c3b-4e7a-9f21-6b0c4d8e7a13
+        firstname:
+          type: string
+          example: Yanis
+        lastname:
+          type: string
+          example: Petit
+    ConsumerCreate:
+      type: object
+      description: Inscription d'un consommateur
+      properties:
+        firstname:
+          type: string
+          example: Camille
+          maxLength: 100
+          minLength: 0
+        lastname:
+          type: string
+          example: Martin
+          maxLength: 100
+          minLength: 0
+        email:
+          type: string
+          format: email
+          example: camille.martin@example.com
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+          description: "Mot de passe en clair, haché (BCrypt) avant stockage. 8 caractè\
+            res minimum."
+          example: motdepasse123
+          maxLength: 72
+          minLength: 8
+          writeOnly: true
+        address:
+          type: string
+          description: Adresse de livraison
+          example: "12 rue de la Paix, 75002 Paris"
+          maxLength: 255
+          minLength: 0
+        phone:
+          type: string
+          example: +33 6 12 34 56 78
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+      required:
+      - email
+      - firstname
+      - lastname
+      - password
+    Consumer:
+      type: object
+      description: "Profil d'un consommateur (sans email, téléphone ni mot de passe)"
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identifiant du consommateur
+          example: 3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10
+        firstname:
+          type: string
+          example: Camille
+        lastname:
+          type: string
+          example: Martin
+        address:
+          type: string
+          description: Adresse de livraison
+          example: "12 rue de la Paix, 75002 Paris"
+    RestaurantUpdate:
+      type: object
+      description: "Mise à jour partielle d'un restaurant : seuls les champs envoyé\
+        s sont modifiés"
+      properties:
+        name:
+          type: string
+          example: Chez Miamzy
+          maxLength: 150
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        address:
+          type: string
+          example: "5 place Bellecour, 69002 Lyon"
+          maxLength: 255
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        phone:
+          type: string
+          example: +33 4 78 00 00 00
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+        email:
+          type: string
+          format: email
+          example: contact@chezmiamzy.fr
+          maxLength: 255
+          minLength: 0
+    CoursierUpdate:
+      type: object
+      description: "Mise à jour partielle du profil : seuls les champs envoyés sont\
+        \ modifiés"
+      properties:
+        firstname:
+          type: string
+          example: Camille
+          maxLength: 100
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        lastname:
+          type: string
+          example: Martin
+          maxLength: 100
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        phone:
+          type: string
+          example: +33 6 12 34 56 78
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+    ConsumerUpdate:
+      type: object
+      description: "Mise à jour partielle du profil : seuls les champs envoyés sont\
+        \ modifiés"
+      properties:
+        firstname:
+          type: string
+          example: Camille
+          maxLength: 100
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        lastname:
+          type: string
+          example: Martin
+          maxLength: 100
+          minLength: 0
+          pattern: ^(?!\s*$).+
+        address:
+          type: string
+          example: "3 avenue Foch, 69006 Lyon"
+          maxLength: 255
+          minLength: 0
+        phone:
+          type: string
+          example: +33 6 12 34 56 78
+          pattern: "^\\+?[0-9 .\\-]{6,20}$"
+    PageMetadata:
+      type: object
+      properties:
+        size:
+          type: integer
+          format: int64
+        number:
+          type: integer
+          format: int64
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int64
+      required:
+      - number
+      - size
+      - totalElements
+      - totalPages
+    PagedModelRestaurant:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Restaurant"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    PagedModelOrder:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
+    PagedModelDiscount:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Discount"
+        page:
+          $ref: "#/components/schemas/PageMetadata"
+      required:
+      - content
+      - page
