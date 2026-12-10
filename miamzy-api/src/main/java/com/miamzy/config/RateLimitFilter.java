@@ -10,6 +10,8 @@ import java.time.Duration;
 
 /**
  * Limite par adresse IP sur toutes les routes /api/** : un client qui s'emballe ne freine pas les autres.
+ * Exception : l'envoi de position des livreurs, limité par livreur ({@link CoursierPositionRateLimitFilter}),
+ * car plusieurs livreurs sur le même réseau mobile peuvent partager une adresse IP.
  */
 @Component
 public class RateLimitFilter extends AbstractRateLimitFilter {
@@ -24,7 +26,7 @@ public class RateLimitFilter extends AbstractRateLimitFilter {
 
     @Override
     protected String bucketKey(HttpServletRequest request) {
-        if (!request.getRequestURI().startsWith("/api/")) {
+        if (!request.getRequestURI().startsWith("/api/") || CoursierPositionRateLimitFilter.isPositionUpdate(request)) {
             return null;
         }
         // Adresse de la connexion TCP, pas X-Forwarded-For : ce header se falsifie facilement.
