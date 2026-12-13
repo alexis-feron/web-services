@@ -6,10 +6,9 @@ import com.miamzy.enumeration.OrderStatus;
 import com.miamzy.model.entity.Consumer;
 import com.miamzy.model.entity.Coursier;
 import com.miamzy.model.entity.Discount;
+import com.miamzy.model.entity.Dish;
 import com.miamzy.model.entity.Order;
 import com.miamzy.model.entity.Restaurant;
-import com.miamzy.repository.ConsumerRepository;
-import com.miamzy.repository.CoursierRepository;
 import com.miamzy.repository.DiscountRepository;
 import com.miamzy.repository.OrderRepository;
 import com.miamzy.repository.PaymentRepository;
@@ -21,7 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -39,10 +37,10 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -52,29 +50,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-class ApiProtectionsTest {
+class ApiProtectionsTest extends ApiTestSupport {
 
-    private static final String API = "/api/v1";
     private static final MediaType PROBLEM_JSON = MediaType.valueOf("application/problem+json");
-    private static final String RAW_PASSWORD = "TestPassword123!";
-    private static final String PASSWORD_HASH = new BCryptPasswordEncoder().encode(RAW_PASSWORD);
 
     @Autowired MockMvc mvc;
     @Autowired RestaurantRepository restaurants;
-    @Autowired ConsumerRepository consumers;
-    @Autowired CoursierRepository coursiers;
     @Autowired DiscountRepository discounts;
     @Autowired OrderRepository orders;
     @Autowired PaymentRepository payments;
 
     private Restaurant restaurant;
     private Consumer consumer;
-    private String consumerToken;
-    /** Chaque test parle depuis sa propre adresse IP : la limite de débit d'un test ne gêne pas les autres. */
+    /** Le client connecté (son jeton), depuis une adresse IP à lui : la limite de débit d'un test ne gêne pas les autres. */
     private RequestPostProcessor client;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         payments.deleteAll();
         orders.deleteAll();
 
@@ -83,17 +75,8 @@ class ApiProtectionsTest {
         restaurant.setAddress("1 rue du Test, 69001 Lyon");
         restaurant = restaurants.save(restaurant);
 
-        consumer = new Consumer();
-        consumer.setFirstname("Camille");
-        consumer.setLastname("Martin");
-        consumer.setEmail("camille." + UUID.randomUUID() + "@example.com");
-        consumer.setPhone("+33 6 12 34 56 78");
-        consumer.setPassword(PASSWORD_HASH);
-        consumer.setAddress("12 rue de la Paix, 75002 Paris");
-        consumer = consumers.save(consumer);
-
-        consumerToken = login(consumer.getEmail());
-        client = randomIp();
+        consumer = newClient("Camille");
+        client = as(consumer);
     }
 
     // ---- Étape 4 : paiement rejouable -------------------------------------------------------------------------
@@ -140,7 +123,7 @@ class ApiProtectionsTest {
     void paymentWithoutKeyIsRejected() throws Exception {
         String orderId = createOrder("1x Bò bún", "13.90", null);
 
-        mvc.perform(post(API + "/orders/" + orderId + "/payments").with(client).with(bearer(consumerToken))
+        mvc.perform(post(API + "/orders/" + orderId + "/payments").with(client)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"paymentMethod\":\"CARD\"}"))
                 .andExpect(status().is(422))
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
@@ -167,13 +150,13 @@ class ApiProtectionsTest {
         }
         orders.saveAll(many);
 
-        mvc.perform(get(API + "/orders?size=100000").with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/orders?size=100000").with(client))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(100)))
                 .andExpect(jsonPath("$.page.size").value(100))
                 .andExpect(jsonPath("$.page.totalElements").value(120));
 
-        mvc.perform(get(API + "/orders").with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/orders").with(client))
                 .andExpect(jsonPath("$.content", hasSize(20)));
     }
 
@@ -182,7 +165,7 @@ class ApiProtectionsTest {
     @Test
     @DisplayName("Étape 5 — le profil et la commande ne renvoient ni email, ni téléphone, ni mot de passe")
     void profileAndOrderDoNotLeakPersonalData() throws Exception {
-        mvc.perform(get(API + "/consumers/" + consumer.getId()).with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/consumers/" + consumer.getId()).with(client))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstname").value("Camille"))
                 .andExpect(jsonPath("$.email").doesNotExist())
@@ -190,11 +173,12 @@ class ApiProtectionsTest {
                 .andExpect(jsonPath("$.password").doesNotExist());
 
         String orderId = createOrder("1x Ramen tonkotsu", "15.00", null);
-        String order = mvc.perform(get(API + "/orders/" + orderId).with(client).with(bearer(consumerToken)))
+        String order = mvc.perform(get(API + "/orders/" + orderId).with(client))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.consumerId").value(consumer.getId().toString()))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(order).doesNotContain(consumer.getEmail(), consumer.getPhone(), consumer.getPassword());
+        assertThat(order).doesNotContain(consumer.getUser().getEmail(), consumer.getPhone(),
+                consumer.getUser().getPasswordHash());
     }
 
     // ---- Étape 2 : des erreurs qui disent la vérité ----------------------------------------------------------
@@ -203,7 +187,7 @@ class ApiProtectionsTest {
     @DisplayName("Étape 2 — une commande qui n'existe pas renvoie 404 avec la forme d'erreur commune")
     void unknownOrderReturns404() throws Exception {
         String unknown = UUID.randomUUID().toString();
-        mvc.perform(get(API + "/orders/" + unknown).with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/orders/" + unknown).with(client))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(404))
@@ -215,18 +199,18 @@ class ApiProtectionsTest {
     @Test
     @DisplayName("Étape 2 — une commande avec un panier vide est refusée avec le champ à corriger")
     void emptyBasketIsRejected() throws Exception {
-        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client).with(bearer(consumerToken))
+        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"\",\"price\":12.00,\"consumerId\":\"" + consumer.getId() + "\"}"))
+                        .content("{\"items\":[],\"consumerId\":\"" + consumer.getId() + "\"}"))
                 .andExpect(status().is(422))
-                .andExpect(jsonPath("$.errors[0].field").value("name"));
+                .andExpect(jsonPath("$.errors[0].field").value("items"));
         assertThat(orders.count()).isZero();
     }
 
     @Test
     @DisplayName("Étape 2 — du JSON illisible donne une erreur 4xx, jamais un 500")
     void malformedJsonIsAClientError() throws Exception {
-        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client).with(bearer(consumerToken))
+        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Tacos\", \"price\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
@@ -238,17 +222,17 @@ class ApiProtectionsTest {
     @Test
     @DisplayName("Étape 6 — au-delà de 60 requêtes/minute : 429 + Retry-After, sans bloquer un autre client")
     void rateLimitBlocksOnlyTheGreedyClient() throws Exception {
-        RequestPostProcessor greedy = randomIp();
+        RequestPostProcessor greedy = as(consumer);
         for (int i = 0; i < 60; i++) {
-            mvc.perform(get(API + "/restaurants").with(greedy).with(bearer(consumerToken))).andExpect(status().isOk());
+            mvc.perform(get(API + "/restaurants").with(greedy)).andExpect(status().isOk());
         }
-        mvc.perform(get(API + "/restaurants").with(greedy).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/restaurants").with(greedy))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(429));
 
-        mvc.perform(get(API + "/restaurants").with(randomIp()).with(bearer(consumerToken))).andExpect(status().isOk());
+        mvc.perform(get(API + "/restaurants").with(as(consumer))).andExpect(status().isOk());
     }
 
     // ---- Étape 7 : remise ------------------------------------------------------------------------------------
@@ -264,10 +248,10 @@ class ApiProtectionsTest {
         String withDiscount = createOrder("1x Couscous royal", "20.00", tenPercent.getId());
         String without = createOrder("1x Couscous royal", "20.00", null);
 
-        mvc.perform(get(API + "/orders/" + withDiscount).with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/orders/" + withDiscount).with(client))
                 .andExpect(jsonPath("$.price").value(20.00))
                 .andExpect(jsonPath("$.totalPrice").value(18.00));
-        mvc.perform(get(API + "/orders/" + without).with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/orders/" + without).with(client))
                 .andExpect(jsonPath("$.price").value(20.00))
                 .andExpect(jsonPath("$.totalPrice").value(20.00))
                 .andExpect(jsonPath("$.discountId").doesNotExist());
@@ -282,19 +266,19 @@ class ApiProtectionsTest {
         fiveEuros.setCode("TEST" + ThreadLocalRandom.current().nextInt(1_000_000));
         fiveEuros = discounts.save(fiveEuros);
 
-        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client).with(bearer(consumerToken))
+        Dish tartiflette = newDish(restaurant, "Tartiflette", "18.00");
+        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"1x Tartiflette\",\"price\":18.00,\"consumerId\":\"" + consumer.getId()
-                                + "\",\"promoCode\":\"" + fiveEuros.getCode().toLowerCase() + "\"}"))
+                        .content(orderOf(tartiflette, 1, "\"consumerId\":\"" + consumer.getId() + "\"",
+                                "\"promoCode\":\"" + fiveEuros.getCode().toLowerCase() + "\"")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.price").value(18.00))
                 .andExpect(jsonPath("$.totalPrice").value(13.00))
                 .andExpect(jsonPath("$.discountId").value(fiveEuros.getId().toString()));
 
-        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client).with(bearer(consumerToken))
+        mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"1x Tartiflette\",\"price\":18.00,\"consumerId\":\"" + consumer.getId()
-                                + "\",\"promoCode\":\"CODEQUINEXISTEPAS\"}"))
+                        .content(orderOf(tartiflette, 1, "\"promoCode\":\"CODEQUINEXISTEPAS\"")))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.errors[0].field").value("promoCode"));
         assertThat(orders.count()).isEqualTo(1);
@@ -304,9 +288,7 @@ class ApiProtectionsTest {
     @DisplayName("Étape 5 — le profil d'un coursier ne renvoie ni email, ni téléphone, ni mot de passe")
     void coursierProfileDoesNotLeakPersonalData() throws Exception {
         Coursier coursier = newCoursier();
-        String coursierToken = login(coursier.getEmail());
-
-        mvc.perform(get(API + "/coursiers/" + coursier.getId()).with(client).with(bearer(coursierToken)))
+        mvc.perform(get(API + "/coursiers/" + coursier.getId()).with(client))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstname").value("Yanis"))
                 .andExpect(jsonPath("$.email").doesNotExist())
@@ -320,45 +302,47 @@ class ApiProtectionsTest {
     @DisplayName("Étape 9 — un livreur qui envoie 50 positions d'affilée reçoit des 429, un autre livreur n'est pas freiné")
     void floodingCoursierIsLimitedWithoutSlowingOthers() throws Exception {
         Coursier buggy = newCoursier();
-        String buggyToken = login(buggy.getEmail());
         Coursier normal = newCoursier();
-        String normalToken = login(normal.getEmail());
-
         int ok = 0;
         int limited = 0;
         for (int i = 0; i < 50; i++) {
-            int code = mvc.perform(putPosition(buggy, buggyToken, 45.76, 4.83)).andReturn().getResponse().getStatus();
+            int code = mvc.perform(putPosition(buggy, 45.76, 4.83)).andReturn().getResponse().getStatus();
             if (code == 200) ok++;
             if (code == 429) limited++;
         }
         assertThat(ok).isBetween(3, 5);
         assertThat(limited).isEqualTo(50 - ok);
 
-        mvc.perform(putPosition(buggy, buggyToken, 45.76, 4.83))
+        mvc.perform(putPosition(buggy, 45.76, 4.83))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
-        mvc.perform(putPosition(normal, normalToken, 45.75, 4.85))
+        mvc.perform(putPosition(normal, 45.75, 4.85))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.latitude").value(45.75));
-        mvc.perform(get(API + "/coursiers/" + normal.getId() + "/position").with(client).with(bearer(consumerToken)))
+        mvc.perform(get(API + "/coursiers/" + normal.getId() + "/position").with(as(normal)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.longitude").value(4.85));
     }
 
     @Test
-    @DisplayName("Étape 9 — un client abonné en SSE reçoit la nouvelle position du livreur")
+    @DisplayName("Étape 9 — un client abonné en SSE reçoit la nouvelle position du livreur qui lui livre une commande")
     void clientReceivesPositionThroughServerSentEvents() throws Exception {
         Coursier coursier = newCoursier();
-        String coursierToken = login(coursier.getEmail());
-
-        MvcResult stream = mvc.perform(get(API + "/coursiers/" + coursier.getId() + "/position-events")
-                        .with(client)
-                        .with(bearer(consumerToken))
+        Order delivering = new Order();
+        delivering.setName("1x Pad thaï");
+        delivering.setPrice(new BigDecimal("14.00"));
+        delivering.setTotalPrice(new BigDecimal("14.00"));
+        delivering.setConsumer(consumer);
+        delivering.setRestaurant(restaurant);
+        delivering.setCoursier(coursier);
+        delivering.setStatus(OrderStatus.DELIVERING);
+        orders.save(delivering);
+        MvcResult stream = mvc.perform(get(API + "/coursiers/" + coursier.getId() + "/position-events").with(client)
                         .accept(MediaType.TEXT_EVENT_STREAM))
                 .andExpect(request().asyncStarted())
                 .andReturn();
 
-        mvc.perform(putPosition(coursier, coursierToken, 45.7578, 4.8320)).andExpect(status().isOk());
+        mvc.perform(putPosition(coursier, 45.7578, 4.8320)).andExpect(status().isOk());
 
         String events = "";
         for (int i = 0; i < 50 && !events.contains("4.832"); i++) {
@@ -372,32 +356,20 @@ class ApiProtectionsTest {
     @DisplayName("Étape 9 — une position hors limites est refusée avec le champ à corriger")
     void invalidPositionIsRejected() throws Exception {
         Coursier coursier = newCoursier();
-        String coursierToken = login(coursier.getEmail());
-
-        mvc.perform(putPosition(coursier, coursierToken, 123.0, 4.83))
+        mvc.perform(putPosition(coursier, 123.0, 4.83))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.errors[0].field").value("latitude"));
     }
 
     // ---- Outils ----------------------------------------------------------------------------------------------
 
-    private String login(String email) throws Exception {
-        MvcResult result = mvc.perform(post(API + "/auth/login").with(randomIp())
+    /** Commande d'un plat à ce prix (ajouté à la carte pour l'occasion), en quantité 1. */
+    private String createOrder(String dishName, String price, UUID discountId) throws Exception {
+        Dish dish = newDish(restaurant, dishName, price);
+        String body = discountId == null ? orderOf(dish, 1) : orderOf(dish, 1, "\"discountId\":\"" + discountId + "\"");
+        MvcResult result = mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders").with(client)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"" + RAW_PASSWORD + "\"}"))
-                .andExpect(status().isOk())
-                .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.token");
-    }
-
-    private String createOrder(String name, String price, UUID discountId) throws Exception {
-        String discount = discountId == null ? "" : ",\"discountId\":\"" + discountId + "\"";
-        MvcResult result = mvc.perform(post(API + "/restaurants/" + restaurant.getId() + "/orders")
-                        .with(client)
-                        .with(bearer(consumerToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"price\":" + price
-                                + ",\"consumerId\":\"" + consumer.getId() + "\"" + discount + "}"))
+                        .content(body))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andReturn();
@@ -405,45 +377,16 @@ class ApiProtectionsTest {
     }
 
     private MockHttpServletRequestBuilder pay(String orderId, String key, String method) {
-        return post(API + "/orders/" + orderId + "/payments")
-                .with(client)
-                .with(bearer(consumerToken))
+        return post(API + "/orders/" + orderId + "/payments").with(client)
                 .header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"paymentMethod\":\"" + method + "\"}");
     }
 
-    private Coursier newCoursier() {
-        Coursier c = new Coursier();
-        c.setFirstname("Yanis");
-        c.setLastname("Petit");
-        c.setEmail("yanis." + UUID.randomUUID() + "@miamzy.fr");
-        c.setPhone("+33 7 11 22 33 44");
-        c.setPassword(PASSWORD_HASH);
-        return coursiers.save(c);
-    }
-
-    private MockHttpServletRequestBuilder putPosition(Coursier coursier, String token, double latitude, double longitude) {
-        return put(API + "/coursiers/" + coursier.getId() + "/position")
-                .with(client)
-                .with(bearer(token))
+    /** Chaque livreur envoie sa position avec son propre jeton. */
+    private MockHttpServletRequestBuilder putPosition(Coursier coursier, double latitude, double longitude) {
+        return put(API + "/coursiers/" + coursier.getId() + "/position").with(as(coursier))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"latitude\":" + latitude + ",\"longitude\":" + longitude + "}");
-    }
-
-    private static RequestPostProcessor bearer(String token) {
-        return request -> {
-            request.addHeader("Authorization", "Bearer " + token);
-            return request;
-        };
-    }
-
-    private static RequestPostProcessor randomIp() {
-        ThreadLocalRandom r = ThreadLocalRandom.current();
-        String ip = "10." + r.nextInt(256) + "." + r.nextInt(256) + "." + r.nextInt(1, 255);
-        return request -> {
-            request.setRemoteAddr(ip);
-            return request;
-        };
     }
 }
