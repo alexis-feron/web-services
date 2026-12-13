@@ -4,6 +4,14 @@ info:
   description: |
     API de la startup de livraison de repas Miamzy.
 
+    Authentification (bloc 2) :
+    - se connecter avec POST /api/v1/tokens (email + mot de passe) : on reçoit un jeton valable 15 minutes ;
+    - l'envoyer à chaque requête dans l'en-tête `Authorization: Bearer <jeton>` (bouton Authorize) ;
+    - routes publiques : inscription (POST /api/v1/consumers), connexion, cette documentation ;
+    - 401 : pas de jeton, ou jeton invalide ou expiré ; 403 : votre rôle ne permet pas cette route ;
+      404 : la ressource n'existe pas, ou n'est pas à vous ;
+    - rôles : CLIENT, COURSIER (livreur), ADMIN.
+
     Conventions :
     - toutes les routes sont sous /api/v1 ;
     - montants en euros, nombres décimaux à 2 décimales max (ex. 12.50) ;
@@ -15,11 +23,17 @@ info:
 servers:
 - url: /
   description: Serveur qui sert cette documentation
+security:
+- bearerAuth: []
 tags:
 - name: Consumers
   description: Comptes et profils des consommateurs (appli mobile)
 - name: Discounts
   description: Remises (gestion back-office)
+- name: Admin
+  description: "Back-office : réservé au rôle ADMIN"
+- name: Authentification
+  description: "Connexion : on échange ses identifiants contre un jeton, une fois"
 - name: Coursiers
   description: Comptes et profils des coursiers (appli mobile)
 - name: Restaurants
@@ -34,6 +48,8 @@ paths:
       tags:
       - Positions des coursiers
       summary: Lire la dernière position d'un livreur (client)
+      description: "Visible par le livreur lui-même, l'admin, et un client seulement\
+        \ pendant que ce livreur lui livre une commande (DELIVERING). Sinon 404."
       operationId: getCoursierPosition
       parameters:
       - name: id
@@ -55,13 +71,27 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     put:
       tags:
       - Positions des coursiers
       summary: Envoyer sa position (livreur)
       description: "Remplace la position courante du livreur : seule la dernière est\
         \ gardée. Prévu pour un envoi toutes les 5 secondes. Limite par livreur :\
-        \ rafale de 3, puis 1 position par seconde."
+        \ rafale de 3, puis 1 position par seconde. Un livreur n'envoie que sa propre\
+        \ position (403 sinon)."
       operationId: updateCoursierPosition
       parameters:
       - name: id
@@ -84,7 +114,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/CoursierPosition"
         "400":
-          description: "Latitude ou longitude absente ou hors limites, JSON illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Latitude ou longitude absente ou hors limites
           content:
             application/problem+json:
               schema:
@@ -105,16 +141,85 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/tokens:
+    post:
+      tags:
+      - Authentification
+      summary: Se connecter (obtenir un jeton d'accès)
+      description: "Renvoie un JWT valable 15 minutes, à présenter ensuite à chaque\
+        \ requête dans l'en-tête `Authorization: Bearer <jeton>`. Expiré : se reconnecter.\
+        \ Après 5 échecs sur le même compte (ou 20 depuis la même adresse IP) en 15\
+        \ minutes, la connexion est bloquée 15 minutes, même avec le bon mot de passe."
+      operationId: createToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+        required: true
+      responses:
+        "200":
+          description: "Identifiants corrects : jeton d'accès"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Token"
+        "400":
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Email ou mot de passe absent
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Email ou mot de passe incorrect (même message que le compte
+            existe ou non)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: "Trop d'échecs : connexion bloquée pour ce compte ou cette\
+            \ adresse IP"
+          headers:
+            Retry-After:
+              description: Secondes à attendre avant de réessayer
+              style: simple
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
   /api/v1/restaurants:
     get:
       tags:
       - Restaurants
-      summary: Lister les restaurants
-      description: "Paginé : 20 par page par défaut, 100 maximum (une taille supé\
-        rieure est ramenée à 100). Pages numérotées à partir de 0. Tri par nom par\
-        \ défaut, ex. sort=name,desc."
+      summary: Lister ou rechercher des restaurants
       operationId: listRestaurants
       parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
       - name: page
         in: query
         description: Zero-based page index (0..N)
@@ -144,13 +249,20 @@ paths:
             type: string
       responses:
         "200":
-          description: Une page de restaurants
+          description: OK
           content:
             '*/*':
               schema:
                 $ref: "#/components/schemas/PagedModelRestaurant"
-        "400":
-          description: Paramètre de tri ou de pagination invalide
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -178,12 +290,99 @@ paths:
               schema:
                 $ref: "#/components/schemas/Restaurant"
         "400":
-          description: "Champ manquant ou invalide, ou JSON illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ manquant ou invalide (voir errors)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
   /api/v1/restaurants/{restaurantId}/orders:
+    get:
+      tags:
+      - Orders
+      summary: "Lister les commandes d'un restaurant (admin, partenaire)"
+      description: "Pour un admin, ou pour un partenaire dont le jeton (émis par un\
+        \ admin, scope orders:read) vise ce restaurant. Un partenaire qui demande\
+        \ un autre restaurant reçoit 403."
+      operationId: listRestaurantOrders
+      parameters:
+      - name: restaurantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "createdAt,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Une page de commandes du restaurant
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelOrder"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     post:
       tags:
       - Orders
@@ -216,13 +415,137 @@ paths:
               schema:
                 $ref: "#/components/schemas/Order"
         "400":
-          description: "Champ manquant ou invalide, ou JSON illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "Champ manquant ou invalide, code promo inconnu (voir errors)"
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: "Restaurant, consommateur ou remise introuvable"
+          description: Restaurant ou remise introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/restaurants/{restaurantId}/dishes:
+    get:
+      tags:
+      - Restaurants
+      summary: Consulter la carte d'un restaurant
+      description: "Les plats et leurs prix. Pour commander, envoyer leurs identifiants\
+        \ dans items[].dishId."
+      operationId: listDishes
+      parameters:
+      - name: restaurantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: "La carte, triée par nom"
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Dish"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      tags:
+      - Restaurants
+      summary: Ajouter un plat à la carte (back-office)
+      operationId: addDish
+      parameters:
+      - name: restaurantId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DishCreate"
+        required: true
+      responses:
+        "201":
+          description: Plat ajouté
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Dish"
+        "400":
+          description: "Identifiant qui n'est pas un UUID, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "Nom absent, prix absent, négatif ou à plus de 2 décimales"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -270,14 +593,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Payment"
         "400":
-          description: "Header Idempotency-Key absent, moyen de paiement invalide\
-            \ ou identifiant invalide"
+          description: "Identifiant qui n'est pas un UUID, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "Header Idempotency-Key absent, moyen de paiement inconnu"
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Commande introuvable
+          description: "Commande introuvable, ou qui n'est pas à vous"
           content:
             application/problem+json:
               schema:
@@ -285,6 +613,19 @@ paths:
         "409":
           description: "Commande déjà payée ou annulée, ou clé d'idempotence déjà\
             \ utilisée pour un autre paiement"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -339,6 +680,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     post:
       tags:
       - Discounts
@@ -364,8 +718,26 @@ paths:
               schema:
                 $ref: "#/components/schemas/Discount"
         "400":
-          description: "Champ manquant ou invalide (ex. pourcentage > 100), ou JSON\
-            \ illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ manquant ou invalide (ex. pourcentage > 100)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -374,7 +746,7 @@ paths:
     post:
       tags:
       - Coursiers
-      summary: Créer un compte coursier
+      summary: Créer un compte coursier (admin)
       description: "Le mot de passe est haché (BCrypt) avant stockage. La réponse\
         \ ne contient ni email, ni téléphone, ni mot de passe."
       operationId: createCoursier
@@ -396,7 +768,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Coursier"
         "400":
-          description: "Champ manquant ou invalide, ou JSON illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ manquant ou invalide (voir errors)
           content:
             application/problem+json:
               schema:
@@ -407,13 +785,28 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/consumers:
     post:
       tags:
       - Consumers
-      summary: Créer un compte consommateur
-      description: "Le mot de passe est haché (BCrypt) avant stockage. La réponse\
-        \ ne contient ni email, ni téléphone, ni mot de passe."
+      summary: S'inscrire (créer un compte client)
+      description: "Route publique d'inscription. Le compte créé a toujours le rô\
+        le CLIENT, quoi qu'on envoie (un champ « role » est ignoré). Le mot de passe\
+        \ est haché (BCrypt) avant stockage. La réponse ne contient ni email, ni té\
+        léphone, ni mot de passe."
       operationId: createConsumer
       requestBody:
         content:
@@ -433,13 +826,57 @@ paths:
               schema:
                 $ref: "#/components/schemas/Consumer"
         "400":
-          description: "Champ manquant ou invalide, ou JSON illisible"
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ manquant ou invalide (voir errors)
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: Un compte existe déjà avec cet email
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      security: []
+  /api/v1/admin/partners/tokens:
+    post:
+      tags:
+      - partner-controller
+      operationId: issueRestaurantToken
+      parameters:
+      - name: partnerName
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: restaurantId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PartnerToken"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -472,6 +909,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -510,6 +960,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     patch:
       tags:
       - Restaurants
@@ -538,13 +1001,144 @@ paths:
               schema:
                 $ref: "#/components/schemas/Restaurant"
         "400":
-          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          description: "Identifiant qui n'est pas un UUID, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ invalide (voir errors)
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Restaurant introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/orders/{id}:
+    get:
+      tags:
+      - Orders
+      summary: Consulter une commande
+      description: "La commande d'un autre client répond 404, exactement comme une\
+        \ commande qui n'existe pas."
+      operationId: getOrder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Commande trouvée
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: Identifiant qui n'est pas un UUID
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Commande introuvable, ou qui n'est pas à vous"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      tags:
+      - Orders
+      summary: Marquer une commande livrée (livreur)
+      description: Le livreur de la commande (ou un admin) la passe de DELIVERING
+        à DELIVERED. Un client reçoit 403 ; un livreur qui ne livre pas cette commande
+        reçoit 404.
+      operationId: updateOrderStatus
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderUpdate"
+        required: true
+      responses:
+        "200":
+          description: Commande mise à jour
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: JSON illisible
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "Statut absent, inconnu ou autre que DELIVERED"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Commande introuvable, ou que vous ne livrez pas"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: La commande n'est pas en cours de livraison
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -583,10 +1177,23 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     delete:
       tags:
       - Coursiers
-      summary: Supprimer son compte
+      summary: Supprimer un compte coursier (admin)
       description: Refusé si le coursier a déjà passé des commandes (historique à
         conserver).
       operationId: deleteCoursier
@@ -614,6 +1221,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: Le coursier a des commandes
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -646,7 +1266,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Coursier"
         "400":
-          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          description: "Identifiant qui n'est pas un UUID, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ invalide (voir errors)
           content:
             application/problem+json:
               schema:
@@ -657,13 +1283,27 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/consumers/{id}:
     get:
       tags:
       - Consumers
-      summary: Consulter le profil d'un consommateur
-      description: "Ne renvoie que les champs affichables : jamais l'email, le té\
-        léphone ni le mot de passe."
+      summary: Consulter son profil
+      description: "Un client ne voit que son propre profil (celui d'un autre répond\
+        \ 404, comme un profil inexistant), l'admin tous. Ne renvoie que les champs\
+        \ affichables : jamais l'email, le téléphone ni le mot de passe."
       operationId: getConsumer
       parameters:
       - name: id
@@ -687,6 +1327,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Consommateur introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -726,6 +1379,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
     patch:
       tags:
       - Consumers
@@ -754,7 +1420,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Consumer"
         "400":
-          description: "Champ invalide, identifiant invalide ou JSON illisible"
+          description: "Identifiant qui n'est pas un UUID, ou JSON illisible"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Champ invalide (voir errors)
           content:
             application/problem+json:
               schema:
@@ -765,13 +1437,28 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/orders:
     get:
       tags:
       - Orders
-      summary: Lister les commandes
-      description: "Paginé : 20 par page par défaut, 100 maximum. Tri par date de\
-        \ création décroissante par défaut."
+      summary: Lister mes commandes
+      description: "Ne contient que les commandes de l'appelant : un client reçoit\
+        \ les siennes, un livreur celles qu'il livre, un admin toutes. Paginé : 20\
+        \ par page par défaut, 100 maximum. Tri par date de création décroissante\
+        \ par défaut."
       operationId: listOrders
       parameters:
       - name: page
@@ -814,6 +1501,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/orders/{orderId}/payments/{paymentId}:
     get:
       tags:
@@ -852,34 +1552,15 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/orders/{id}:
-    get:
-      tags:
-      - Orders
-      summary: Consulter une commande
-      operationId: getOrder
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          description: Commande trouvée
-          content:
-            '*/*':
-              schema:
-                $ref: "#/components/schemas/Order"
-        "400":
-          description: Identifiant qui n'est pas un UUID
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "404":
-          description: Commande introuvable
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -912,6 +1593,19 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Remise introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -950,6 +1644,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/coursiers/{id}/position-events:
     get:
       tags:
@@ -976,6 +1683,122 @@ paths:
                 $ref: "#/components/schemas/CoursierPosition"
         "404":
           description: Coursier introuvable
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/orders:
+    get:
+      tags:
+      - Admin
+      summary: Toutes les commandes de tous les clients (admin)
+      description: "Paginé : 20 par page par défaut, 100 maximum. Tri par date de\
+        \ création décroissante par défaut. Un client ou un livreur reçoit 403, un\
+        \ appel sans jeton 401."
+      operationId: adminListOrders
+      parameters:
+      - name: status
+        in: query
+        description: Ne garder que les commandes à ce statut
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - PAID
+          - DELIVERING
+          - DELIVERED
+          - CANCELLED
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "createdAt,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: Une page de commandes
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PagedModelOrder"
+        "400":
+          description: "Statut inconnu, paramètre de tri ou de pagination invalide"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/partners/tokens/{tokenId}:
+    delete:
+      tags:
+      - partner-controller
+      operationId: revokeToken
+      parameters:
+      - name: tokenId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: "Pas de jeton, ou jeton invalide (modifié, non signé, signé\
+            \ avec une autre clé) ou expiré"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Jeton valide, mais votre rôle ne permet pas cette action"
           content:
             application/problem+json:
               schema:
@@ -1064,6 +1887,44 @@ components:
           type: string
           format: date-time
           description: "Date de réception par l'API (ISO 8601, UTC)"
+    TokenRequest:
+      type: object
+      description: Identifiants de connexion
+      properties:
+        email:
+          type: string
+          example: admin@miamzy.fr
+          maxLength: 255
+          minLength: 0
+        password:
+          type: string
+          description: Mot de passe en clair (HTTPS obligatoire en production). Jamais
+            journalisé.
+          example: miamzy-demo
+          maxLength: 255
+          minLength: 0
+          writeOnly: true
+      required:
+      - email
+      - password
+    Token:
+      type: object
+      description: "Jeton d'accès à envoyer dans l'en-tête `Authorization: Bearer\
+        \ <accessToken>`"
+      properties:
+        accessToken:
+          type: string
+          description: "JWT signé (HS256). Contient l'identifiant du compte (sub)\
+            \ et son rôle (role), rien d'autre de personnel."
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          description: "Durée de validité en secondes (900 = 15 min). Expiré : se\
+            \ reconnecter."
+          example: 900
     RestaurantCreate:
       type: object
       description: Création d'un restaurant (back-office)
@@ -1120,23 +1981,26 @@ components:
           example: contact@chezmiamzy.fr
     OrderCreate:
       type: object
-      description: Création d'une commande dans un restaurant
+      description: "Création d'une commande dans un restaurant. Le prix est calculé\
+        \ par le serveur à partir de la carte : un prix envoyé par le client est ignoré\
+        ."
       properties:
-        name:
-          type: string
-          description: Description des articles commandés
-          example: "2x Tacos XL, 1x Tiramisu"
-          maxLength: 255
-          minLength: 0
-        price:
-          type: number
-          description: Montant brut de la commande en euros
-          example: 24.5
-          exclusiveMinimum: 0
+        items:
+          type: array
+          description: Les plats commandés (1 à 10 lignes)
+          items:
+            $ref: "#/components/schemas/OrderItem"
+          maxItems: 10
+          minItems: 0
         consumerId:
-          type: string
+          type:
+          - string
+          - "null"
           format: uuid
-          description: Identifiant du consommateur qui passe la commande
+          deprecated: true
+          description: "Déprécié (bloc 2) : le client qui commande est celui du jeton.\
+            \ Facultatif ; s'il est envoyé, il doit être égal à l'identifiant du client\
+            \ connecté (sinon 403)."
           example: 3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10
         discountId:
           type:
@@ -1155,9 +2019,25 @@ components:
           maxLength: 30
           minLength: 0
       required:
-      - consumerId
-      - name
-      - price
+      - items
+    OrderItem:
+      type: object
+      description: "Une ligne de commande : un plat de la carte et sa quantité"
+      properties:
+        dishId:
+          type: string
+          format: uuid
+          description: "Identifiant d'un plat de la carte de ce restaurant (GET /restaurants/{id}/dishes)"
+        quantity:
+          type: integer
+          format: int32
+          description: "Quantité, de 1 à 20"
+          example: 2
+          maximum: 20
+          minimum: 1
+      required:
+      - dishId
+      - quantity
     Order:
       type: object
       description: Commande passée par un consommateur dans un restaurant
@@ -1213,6 +2093,40 @@ components:
           - "null"
           format: uuid
           description: Identifiant du coursier assigné
+    DishCreate:
+      type: object
+      description: Ajout d'un plat à la carte d'un restaurant (back-office)
+      properties:
+        name:
+          type: string
+          example: Pizza Margherita
+          maxLength: 100
+          minLength: 0
+        price:
+          type: number
+          description: Prix unitaire en euros
+          example: 11.5
+          exclusiveMinimum: 0
+          maximum: 500.00
+      required:
+      - name
+      - price
+    Dish:
+      type: object
+      description: Plat de la carte d'un restaurant
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: "Identifiant du plat, à envoyer dans items[].dishId pour le\
+            \ commander"
+        name:
+          type: string
+          example: Pizza Margherita
+        price:
+          type: number
+          description: "Prix unitaire en euros, fixé par le restaurant"
+          example: 11.5
     OrderPay:
       type: object
       description: Informations de paiement d'une commande
@@ -1429,6 +2343,40 @@ components:
           type: string
           description: Adresse de livraison
           example: "12 rue de la Paix, 75002 Paris"
+    PartnerToken:
+      type: object
+      description: Jeton d'accès limité émis pour un partenaire
+      properties:
+        tokenId:
+          type: string
+          format: uuid
+          description: Identifiant unique de l'autorisation (sert à la révoquer)
+        partnerName:
+          type: string
+          description: Nom du partenaire
+        scope:
+          type: string
+          description: Droit accordé
+          example: orders:read
+        restaurantId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Restaurant ciblé (si applicable)
+        consumerId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Consommateur ciblé (si applicable)
+        token:
+          type: string
+          description: "Jeton JWT signé à envoyer dans Authorization: Bearer ..."
+        createdAt:
+          type: string
+          format: date-time
+          description: Date de création
     RestaurantUpdate:
       type: object
       description: "Mise à jour partielle d'un restaurant : seuls les champs envoyé\
@@ -1456,6 +2404,22 @@ components:
           example: contact@chezmiamzy.fr
           maxLength: 255
           minLength: 0
+    OrderUpdate:
+      type: object
+      description: Changement de statut d'une commande par son livreur (ou l'admin)
+      properties:
+        status:
+          type: string
+          description: "Nouveau statut. Seul DELIVERED est accepté, depuis DELIVERING."
+          enum:
+          - PENDING
+          - PAID
+          - DELIVERING
+          - DELIVERED
+          - CANCELLED
+          example: DELIVERED
+      required:
+      - status
     CoursierUpdate:
       type: object
       description: "Mise à jour partielle du profil : seuls les champs envoyés sont\
@@ -1559,3 +2523,9 @@ components:
       required:
       - content
       - page
+  securitySchemes:
+    bearerAuth:
+      type: http
+      description: "Jeton obtenu avec POST /api/v1/tokens, valable 15 minutes"
+      scheme: bearer
+      bearerFormat: JWT
