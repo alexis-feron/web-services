@@ -169,4 +169,38 @@ public class OrderService {
     private Order find(UUID id) {
         return orders.findById(id).orElseThrow(() -> new ResourceNotFoundException("Commande", id));
     }
+
+    @Transactional(readOnly = true)
+    public Page<OrderDTO> listByRestaurant(UUID restaurantId, Pageable pageable) {
+        if (!restaurants.existsById(restaurantId)) {
+            throw new ResourceNotFoundException("Restaurant", restaurantId);
+        }
+        return orders.findByRestaurant_Id(restaurantId, pageable).map(DtoMapper::toDto);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderDTO> listByConsumer(UUID consumerId, Pageable pageable) {
+        if (!consumers.existsById(consumerId)) {
+            throw new ResourceNotFoundException("Consommateur", consumerId);
+        }
+        return orders.findByConsumer_Id(consumerId, pageable).map(DtoMapper::toDto);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderDTO getForConsumer(UUID id, UUID consumerId) {
+        Order order = find(id);
+        if (!order.getConsumer().getId().equals(consumerId)) {
+            throw new ResourceNotFoundException("Commande", id);
+        }
+        return DtoMapper.toDto(order);
+    }
+
+    @Transactional
+    public PaymentDTO payForConsumer(UUID orderId, UUID consumerId, String idempotencyKey, OrderPayRequest request) {
+        Order order = find(orderId);
+        if (!order.getConsumer().getId().equals(consumerId)) {
+            throw new ResourceNotFoundException("Commande", orderId);
+        }
+        return pay(orderId, idempotencyKey, request);
+    }
 }

@@ -20,7 +20,8 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import jakarta.servlet.http.HttpServletRequest;
-
+import org.springframework.http.HttpStatus;
+import tools.jackson.databind.exc.InvalidFormatException;
 import java.net.URI;
 import java.util.List;
 
@@ -46,7 +47,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(InvalidFieldException.class)
     ProblemDetail handleInvalidField(InvalidFieldException ex, HttpServletRequest request) {
-        return withInstance(validationProblem(List.of(new ErrorDTO.FieldError(ex.getField(), ex.getMessage()))), request);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "La requête contient des valeurs invalides, voir 'errors'"
+        );
+        problem.setProperty("errors", List.of(new ErrorDTO.FieldError(ex.getField(), ex.getMessage())));
+        return withInstance(problem, request);
     }
 
     /** Tri demandé sur une propriété qui n'existe pas (?sort=foo). */
@@ -78,14 +84,29 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         List<ErrorDTO.FieldError> errors = ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> new ErrorDTO.FieldError(e.getField(), e.getDefaultMessage()))
                 .toList();
-        return handleExceptionInternal(ex, validationProblem(errors), headers, status, request);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "La requête contient des champs invalides, voir 'errors'"
+        );
+        problem.setProperty("errors", errors);
+        return handleExceptionInternal(ex, problem, headers, HttpStatus.UNPROCESSABLE_CONTENT, request);
     }
 
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        // Si l'erreur vient d'une valeur d'Enum inconnue (ex. statut de commande invalide) -> 422
+        if (ex.getCause() instanceof InvalidFormatException ife && ife.getTargetType().isEnum()) {
+            String field = ife.getPath().isEmpty() ? "unknown" : ife.getPath().getLast().getPropertyName();
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Valeur non autorisée pour le champ '" + field + "'"
+            );
+            problem.setProperty("errors", List.of(new ErrorDTO.FieldError(field, "valeur invalide : " + ife.getValue())));
+            return handleExceptionInternal(ex, problem, headers, HttpStatus.UNPROCESSABLE_CONTENT, request);
+        }
         ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                "Corps de requête illisible : JSON mal formé, ou un champ a une valeur du mauvais type");
+                "Corps de requête illisible : JSON mal formé");
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 
@@ -119,5 +140,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 "La requête contient des champs invalides, voir 'errors'");
         problem.setProperty("errors", errors);
         return problem;
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(org.springframework.security.access.AccessDeniedException ex, HttpServletRequest request) {
+        return withInstance(ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                "Accès refusé : droits insuffisants"), request);
+    }
+
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    ProblemDetail handleAuthentication(org.springframework.security.core.AuthenticationException ex, HttpServletRequest request) {
+        return withInstance(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                "Identifiants invalides ou jeton expiré"), request);
     }
 }

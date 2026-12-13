@@ -46,4 +46,8 @@ public final class DtoMapper {
     public static CoursierDTO toDto(Coursier c) {
         return new CoursierDTO(c.getId(), c.getFirstname(), c.getLastname());
     }
+
+    public static PartnerAccessDTO toDto(PartnerAccess p) {
+        return new PartnerAccessDTO(p.getId(), p.getPartnerName(), p.getScope(), p.getCreatedAt());
+    }
 }

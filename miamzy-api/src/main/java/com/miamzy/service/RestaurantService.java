@@ -29,7 +29,11 @@ public class RestaurantService {
 
     /** La pagination est faite par la base (LIMIT/OFFSET), pas en mémoire. */
     @Transactional(readOnly = true)
-    public Page<RestaurantDTO> list(Pageable pageable) {
+    public Page<RestaurantDTO> list(String query, Pageable pageable) {
+        if (query != null && !query.isBlank()) {
+            return restaurants.findByNameContainingIgnoreCase(query.trim(), pageable)
+                    .map(DtoMapper::toDto);
+        }
         return restaurants.findAll(pageable).map(DtoMapper::toDto);
     }
 

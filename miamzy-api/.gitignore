@@ -33,4 +33,7 @@ build/
 .vscode/
 
 ### DB ###
-miamzy.db
+*.db
+
+### ENV ###
+.env

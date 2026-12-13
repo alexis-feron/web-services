@@ -37,14 +37,11 @@ public class RestaurantController {
     }
 
     @GetMapping
-    @Operation(operationId = "listRestaurants", summary = "Lister les restaurants",
-            description = "Paginé : 20 par page par défaut, 100 maximum (une taille supérieure est ramenée à 100). "
-                    + "Pages numérotées à partir de 0. Tri par nom par défaut, ex. sort=name,desc.")
-    @ApiResponse(responseCode = "200", description = "Une page de restaurants")
-    @ApiResponse(responseCode = "400", description = "Paramètre de tri ou de pagination invalide",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
-    public PagedModel<RestaurantDTO> list(@ParameterObject @PageableDefault(size = 20, sort = "name") Pageable pageable) {
-        return new PagedModel<>(service.list(pageable));
+    @Operation(operationId = "listRestaurants", summary = "Lister ou rechercher des restaurants")
+    public PagedModel<RestaurantDTO> list(
+            @RequestParam(name = "q", required = false) String q,
+            @ParameterObject @PageableDefault(size = 20, sort = "name") Pageable pageable) {
+        return new PagedModel<>(service.list(q, pageable));
     }
 
     @GetMapping("/{id}")

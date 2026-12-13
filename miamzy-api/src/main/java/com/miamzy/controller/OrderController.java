@@ -21,6 +21,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -57,11 +60,16 @@ public class OrderController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Commande introuvable",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
-    public OrderDTO get(@PathVariable UUID id) {
+    public OrderDTO get(@PathVariable UUID id, Authentication auth) {
+        if (hasRole(auth, "ROLE_CONSUMER") && auth.getPrincipal() instanceof UUID consumerId) {
+            return service.getForConsumer(id, consumerId);
+        }
         return service.get(id);
     }
 
+
     @PostMapping("/restaurants/{restaurantId}/orders")
+    @PreAuthorize("hasAnyRole('CONSUMER', 'ADMIN')")
     @Operation(operationId = "createOrder", summary = "Créer une commande dans un restaurant",
             description = "Calcule automatiquement le prix total si une remise est fournie. La commande démarre au statut PENDING.")
     @ApiResponse(responseCode = "201", description = "Commande créée",
@@ -82,6 +90,7 @@ public class OrderController {
                 .body(created);
     }
 
+
     @PostMapping("/orders/{id}/payments")
     @Operation(operationId = "payOrder", summary = "Payer une commande",
             description = "Crée le paiement et passe la commande du statut PENDING à PAID. Rejouable : le header "
@@ -97,11 +106,12 @@ public class OrderController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     public ResponseEntity<PaymentDTO> pay(
             @PathVariable UUID id,
-            @Parameter(in = ParameterIn.HEADER, name = OrderService.IDEMPOTENCY_HEADER, required = true,
-                    description = "Clé unique générée par le client pour ce paiement (ex. un UUID), renvoyée à l'identique en cas de nouvel essai")
             @RequestHeader(name = OrderService.IDEMPOTENCY_HEADER, required = false) String idempotencyKey,
-            @Valid @RequestBody OrderPayRequest request) {
-        PaymentDTO payment = service.pay(id, idempotencyKey, request);
+            @Valid @RequestBody OrderPayRequest request,
+            Authentication auth) {
+        PaymentDTO payment = (hasRole(auth, "ROLE_CONSUMER") && auth.getPrincipal() instanceof UUID consumerId)
+                ? service.payForConsumer(id, consumerId, idempotencyKey, request)
+                : service.pay(id, idempotencyKey, request);
         return ResponseEntity
                 .created(ServletUriComponentsBuilder.fromCurrentContextPath()
                         .path(ApiDocs.API_V1 + "/orders/{orderId}/payments/{paymentId}")
@@ -119,5 +129,26 @@ public class OrderController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     public PaymentDTO getPayment(@PathVariable UUID orderId, @PathVariable UUID paymentId) {
         return service.getPayment(orderId, paymentId);
+    }
+
+    @GetMapping("/admin/orders")
+    @PreAuthorize("hasRole('ADMIN')")
+    public PagedModel<OrderDTO> listAllAdmin(
+            @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return new PagedModel<>(service.list(pageable));
+    }
+
+    @GetMapping("/restaurants/{restaurantId}/orders")
+    @PreAuthorize("hasRole('ADMIN') or (hasAuthority('SCOPE_orders:read') and #restaurantId.toString() == authentication.details['restaurantId'])")
+    public PagedModel<OrderDTO> listByRestaurant(
+            @PathVariable UUID restaurantId,
+            @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return new PagedModel<>(service.listByRestaurant(restaurantId, pageable));
+    }
+
+    private static boolean hasRole(Authentication auth, String role) {
+        return auth != null && auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(role::equals);
     }
 }
