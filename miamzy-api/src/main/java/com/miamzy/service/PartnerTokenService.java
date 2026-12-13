@@ -8,6 +8,7 @@ import com.miamzy.model.entity.PartnerAccess;
 import com.miamzy.repository.ConsumerRepository;
 import com.miamzy.repository.PartnerAccessRepository;
 import com.miamzy.repository.RestaurantRepository;
+import com.miamzy.security.JwtTokenService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,19 +18,22 @@ import java.util.UUID;
 @Service
 public class PartnerTokenService {
 
+    /** Seul droit accordé aujourd'hui : lire des commandes. */
+    public static final String ORDERS_READ = "orders:read";
+
     private final PartnerAccessRepository partnerAccesses;
     private final RestaurantRepository restaurants;
     private final ConsumerRepository consumers;
-    private final JwtService jwtService;
+    private final JwtTokenService tokens;
 
     public PartnerTokenService(PartnerAccessRepository partnerAccesses,
                                RestaurantRepository restaurants,
                                ConsumerRepository consumers,
-                               JwtService jwtService) {
+                               JwtTokenService tokens) {
         this.partnerAccesses = partnerAccesses;
         this.restaurants = restaurants;
         this.consumers = consumers;
-        this.jwtService = jwtService;
+        this.tokens = tokens;
     }
 
     /** Étape 10 : Jeton en lecture seule limité aux commandes d'un restaurant */
@@ -40,11 +44,11 @@ public class PartnerTokenService {
         }
         PartnerAccess access = new PartnerAccess();
         access.setPartnerName(partnerName.trim());
-        access.setScope("orders:read");
+        access.setScope(ORDERS_READ);
         access.setRestaurantId(restaurantId);
         partnerAccesses.save(access);
 
-        String jwt = jwtService.generatePartnerRestaurantToken(access.getId(), restaurantId, "orders:read");
+        String jwt = tokens.issuePartner(access).value();
         return new PartnerTokenResponse(
                 access.getId(), access.getPartnerName(), access.getScope(),
                 restaurantId, null, jwt, access.getCreatedAt()
@@ -63,7 +67,7 @@ public class PartnerTokenService {
         access.setConsumerId(consumerId);
         partnerAccesses.save(access);
 
-        return jwtService.generatePartnerConsumerToken(access.getId(), consumerId, scope);
+        return tokens.issuePartner(access).value();
     }
 
     /** Révocation par l'admin (étape 10) */

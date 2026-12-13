@@ -2,18 +2,23 @@ package com.miamzy.config;
 
 import io.github.bucket4j.Bucket;
 import jakarta.servlet.http.HttpServletRequest;
+import com.miamzy.security.CurrentUser;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Limite par livreur sur PUT /api/v1/coursiers/{id}/position. Usage normal : une position toutes les 5 secondes.
  * On tolère une rafale de quelques positions (réseau qui revient), puis une par seconde au maximum.
  * Un téléphone qui envoie 50 positions par seconde reçoit des 429 ; les autres livreurs ont chacun leur seau.
+ * <p>Bloc 2 : le seau est celui du livreur <b>connecté</b> (identifiant du jeton), pas celui de l'URL. Sinon, n'importe
+ * qui pourrait vider le seau d'un autre livreur en envoyant des requêtes refusées sur son URL. Ce filtre passe donc
+ * après Spring Security (pas d'{@code @Order} : dernier), quand le jeton a été vérifié.
  */
 @Component
 public class CoursierPositionRateLimitFilter extends AbstractRateLimitFilter {
@@ -38,11 +43,11 @@ public class CoursierPositionRateLimitFilter extends AbstractRateLimitFilter {
 
     @Override
     protected String bucketKey(HttpServletRequest request) {
-        if (!"PUT".equals(request.getMethod())) {
+        if (!isPositionUpdate(request)) {
             return null;
         }
-        Matcher matcher = POSITION_PATH.matcher(request.getRequestURI());
-        return matcher.matches() ? matcher.group(1).toLowerCase() : null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof CurrentUser user ? user.id().toString() : null;
     }
 
     @Override

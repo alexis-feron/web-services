@@ -9,6 +9,9 @@ services:
     environment:
       # La base SQLite est écrite dans le volume, pas dans la couche du conteneur
       SPRING_DATASOURCE_URL: jdbc:sqlite:/app/data/miamzy.db?foreign_keys=on
+      # Clé de signature des jetons, lue dans l'environnement de la machine (jamais écrite ici).
+      # Générer : openssl rand -base64 32. Vide : clé aléatoire à chaque démarrage.
+      MIAMZY_JWT_SECRET: ${MIAMZY_JWT_SECRET:-}
     volumes:
       - miamzy-data:/app/data
 

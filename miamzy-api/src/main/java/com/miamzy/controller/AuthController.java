@@ -1,87 +1,57 @@
 package com.miamzy.controller;
 
-import com.miamzy.repository.ConsumerRepository;
-import com.miamzy.repository.CoursierRepository;
-import com.miamzy.service.JwtService;
+import com.miamzy.model.dto.ErrorDTO;
+import com.miamzy.model.dto.TokenDTO;
+import com.miamzy.model.dto.request.TokenRequest;
+import com.miamzy.service.AuthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Instant;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import static com.miamzy.controller.ApiDocs.PROBLEM_JSON;
 
 @RestController
-@RequestMapping(ApiDocs.API_V1 + "/auth")
+@RequestMapping(ApiDocs.API_V1)
+@Tag(name = "Authentification", description = "Connexion : on échange ses identifiants contre un jeton, une fois")
 public class AuthController {
 
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long LOCK_SECONDS = 60;
+    private final AuthService service;
 
-    private record AttemptState(int failures, Instant lockedUntil) {}
-    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
-    public record LoginResponse(String token, String role, UUID userId) {}
-
-    private final Map<String, AttemptState> attempts = new ConcurrentHashMap<>();
-    private final ConsumerRepository consumers;
-    private final CoursierRepository coursiers;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
-
-    @Value("${miamzy.seed.demo-password}") String demoPassword;
-    public AuthController(ConsumerRepository consumers, CoursierRepository coursiers,
-                          PasswordEncoder passwordEncoder, JwtService jwtService) {
-        this.consumers = consumers;
-        this.coursiers = coursiers;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
+    public AuthController(AuthService service) {
+        this.service = service;
     }
 
-    @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        String key = request.email().trim().toLowerCase();
-        Instant now = Instant.now();
-
-        if ("admin@miamzy.fr".equals(key) && demoPassword.equals(request.password())) {
-            attempts.remove(key);
-            UUID adminId = UUID.fromString("00000000-0000-0000-0000-000000000001");
-            return ResponseEntity.ok(new LoginResponse(jwtService.generateToken(adminId, "ADMIN"), "ADMIN", adminId));
-        }
-
-        AttemptState state = attempts.get(key);
-        if (state != null && state.lockedUntil() != null && now.isBefore(state.lockedUntil())) {
-            long retryAfter = Math.max(1, state.lockedUntil().getEpochSecond() - now.getEpochSecond());
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
-                    .body(Map.of("title", "Too Many Requests", "status", 429,
-                            "detail", "Trop de tentatives échouées. Réessayez dans " + retryAfter + " s"));
-        }
-
-        var consumerOpt = consumers.findByEmailIgnoreCase(key);
-        if (consumerOpt.isPresent() && passwordEncoder.matches(request.password(), consumerOpt.get().getPassword())) {
-            attempts.remove(key);
-            UUID id = consumerOpt.get().getId();
-            return ResponseEntity.ok(new LoginResponse(jwtService.generateToken(id, "CONSUMER"), "CONSUMER", id));
-        }
-
-        var coursierOpt = coursiers.findByEmailIgnoreCase(key);
-        if (coursierOpt.isPresent() && passwordEncoder.matches(request.password(), coursierOpt.get().getPassword())) {
-            attempts.remove(key);
-            UUID id = coursierOpt.get().getId();
-            return ResponseEntity.ok(new LoginResponse(jwtService.generateToken(id, "COURSIER"), "COURSIER", id));
-        }
-
-        int failures = (state == null ? 0 : state.failures()) + 1;
-        Instant lockedUntil = failures >= MAX_ATTEMPTS ? now.plusSeconds(LOCK_SECONDS) : null;
-        attempts.put(key, new AttemptState(failures, lockedUntil));
-        throw new BadCredentialsException("Email ou mot de passe incorrect");
+    @PostMapping("/tokens")
+    @SecurityRequirements
+    @Operation(operationId = "createToken", summary = "Se connecter (obtenir un jeton d'accès)",
+            description = "Renvoie un JWT valable 15 minutes, à présenter ensuite à chaque requête dans l'en-tête "
+                    + "`Authorization: Bearer <jeton>`. Expiré : se reconnecter. Après 5 échecs sur le même compte "
+                    + "(ou 20 depuis la même adresse IP) en 15 minutes, la connexion est bloquée 15 minutes, "
+                    + "même avec le bon mot de passe.")
+    @ApiResponse(responseCode = "200", description = "Identifiants corrects : jeton d'accès")
+    @ApiResponse(responseCode = "400", description = "JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Email ou mot de passe absent",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "401", description = "Email ou mot de passe incorrect (même message que le compte existe ou non)",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "429", description = "Trop d'échecs : connexion bloquée pour ce compte ou cette adresse IP",
+            headers = @Header(name = "Retry-After", description = "Secondes à attendre avant de réessayer"),
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    public ResponseEntity<TokenDTO> login(@Valid @RequestBody TokenRequest request, HttpServletRequest http) {
+        TokenDTO token = service.login(request.email(), request.password(), http.getRemoteAddr());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(token);
     }
 }

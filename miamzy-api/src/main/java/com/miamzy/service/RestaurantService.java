@@ -7,6 +7,7 @@ import com.miamzy.model.dto.RestaurantDTO;
 import com.miamzy.model.dto.request.RestaurantCreateRequest;
 import com.miamzy.model.dto.request.RestaurantUpdateRequest;
 import com.miamzy.model.entity.Restaurant;
+import com.miamzy.repository.DishRepository;
 import com.miamzy.repository.OrderRepository;
 import com.miamzy.repository.RestaurantRepository;
 import org.springframework.data.domain.Page;
@@ -20,11 +21,13 @@ import java.util.UUID;
 public class RestaurantService {
 
     private final RestaurantRepository restaurants;
+    private final DishRepository dishes;
     private final OrderRepository orders;
 
-    public RestaurantService(RestaurantRepository restaurants, OrderRepository orders) {
+    public RestaurantService(RestaurantRepository restaurants, OrderRepository orders, DishRepository dishes) {
         this.restaurants = restaurants;
         this.orders = orders;
+        this.dishes = dishes;
     }
 
     /** La pagination est faite par la base (LIMIT/OFFSET), pas en mémoire. */
@@ -68,6 +71,8 @@ public class RestaurantService {
         if (orders.existsByRestaurant_Id(id)) {
             throw new ConflictException("Ce restaurant a des commandes : il ne peut pas être supprimé");
         }
+        // Sans commande, sa carte part avec lui.
+        dishes.deleteAll(dishes.findAllByRestaurant_IdOrderByName(id));
         restaurants.delete(restaurant);
     }
 

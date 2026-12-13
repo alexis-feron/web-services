@@ -59,7 +59,9 @@ public class RestaurantController {
     @Operation(operationId = "createRestaurant", summary = "Créer un restaurant (back-office)")
     @ApiResponse(responseCode = "201", description = "Restaurant créé",
             headers = @Header(name = "Location", description = "URL du restaurant créé"))
-    @ApiResponse(responseCode = "400", description = "Champ manquant ou invalide, ou JSON illisible",
+    @ApiResponse(responseCode = "400", description = "JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Champ manquant ou invalide (voir errors)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     public ResponseEntity<RestaurantDTO> create(@Valid @RequestBody RestaurantCreateRequest request) {
         RestaurantDTO created = service.create(request);
@@ -72,7 +74,9 @@ public class RestaurantController {
     @Operation(operationId = "updateRestaurant", summary = "Modifier un restaurant (back-office)",
             description = "Mise à jour partielle : seuls les champs envoyés sont modifiés.")
     @ApiResponse(responseCode = "200", description = "Restaurant mis à jour")
-    @ApiResponse(responseCode = "400", description = "Champ invalide, identifiant invalide ou JSON illisible",
+    @ApiResponse(responseCode = "400", description = "Identifiant qui n'est pas un UUID, ou JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Champ invalide (voir errors)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Restaurant introuvable",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))

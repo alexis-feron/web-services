@@ -1,24 +1,32 @@
 package com.miamzy.service;
 
 import com.miamzy.enumeration.OrderStatus;
+import com.miamzy.enumeration.Role;
 import com.miamzy.exception.ConflictException;
+import com.miamzy.exception.ForbiddenException;
 import com.miamzy.exception.InvalidFieldException;
 import com.miamzy.exception.ResourceNotFoundException;
 import com.miamzy.mapper.DtoMapper;
 import com.miamzy.model.dto.OrderDTO;
 import com.miamzy.model.dto.PaymentDTO;
 import com.miamzy.model.dto.request.OrderCreateRequest;
+import com.miamzy.model.dto.request.OrderItemRequest;
 import com.miamzy.model.dto.request.OrderPayRequest;
+import com.miamzy.model.dto.request.OrderUpdateRequest;
 import com.miamzy.model.entity.Consumer;
 import com.miamzy.model.entity.Discount;
+import com.miamzy.model.entity.Dish;
 import com.miamzy.model.entity.Order;
 import com.miamzy.model.entity.Payment;
 import com.miamzy.model.entity.Restaurant;
 import com.miamzy.repository.ConsumerRepository;
 import com.miamzy.repository.DiscountRepository;
+import com.miamzy.repository.DishRepository;
 import com.miamzy.repository.OrderRepository;
+import com.miamzy.repository.PartnerAccessRepository;
 import com.miamzy.repository.PaymentRepository;
 import com.miamzy.repository.RestaurantRepository;
+import com.miamzy.security.CurrentUser;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -26,8 +34,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
@@ -41,43 +55,90 @@ public class OrderService {
     private final ConsumerRepository consumers;
     private final DiscountRepository discounts;
     private final PaymentRepository payments;
+    private final PartnerAccessRepository partnerAccesses;
+    private final DishRepository dishes;
     private final ObjectMapper objectMapper;
 
     public OrderService(OrderRepository orders, RestaurantRepository restaurants, ConsumerRepository consumers,
-                        DiscountRepository discounts, PaymentRepository payments, ObjectMapper objectMapper) {
+                        DiscountRepository discounts, PaymentRepository payments,
+                        PartnerAccessRepository partnerAccesses, DishRepository dishes, ObjectMapper objectMapper) {
         this.orders = orders;
         this.restaurants = restaurants;
         this.consumers = consumers;
         this.discounts = discounts;
         this.payments = payments;
+        this.partnerAccesses = partnerAccesses;
+        this.dishes = dishes;
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * « Mes commandes » : un client ne reçoit que les siennes, un livreur celles qu'il livre, l'admin toutes.
+     * L'identité vient du jeton, et le filtre est dans la requête SQL (WHERE consumer_id = ?).
+     */
     @Transactional(readOnly = true)
-    public Page<OrderDTO> list(Pageable pageable) {
-        return orders.findAll(pageable).map(DtoMapper::toDto);
+    public Page<OrderDTO> list(Pageable pageable, CurrentUser me) {
+        Page<Order> page = switch (me.role()) {
+            case CLIENT -> orders.findAllByConsumer_Id(me.id(), pageable);
+            case COURSIER -> orders.findAllByCoursier_Id(me.id(), pageable);
+            case ADMIN -> orders.findAll(pageable);
+            // Bloqué avant, par les règles de SecurityConfig : un partenaire ne lit que GET /restaurants/{id}/orders
+            case PARTNER -> throw new ForbiddenException("un jeton partenaire ne donne pas accès à cette liste");
+        };
+        return page.map(DtoMapper::toDto);
+    }
+
+    /** Back-office (admin seulement) : toutes les commandes de tous les clients, filtrables par statut. */
+    @Transactional(readOnly = true)
+    public Page<OrderDTO> listAll(Pageable pageable, OrderStatus status) {
+        Page<Order> page = status == null ? orders.findAll(pageable) : orders.findAllByStatus(status, pageable);
+        return page.map(DtoMapper::toDto);
     }
 
     @Transactional(readOnly = true)
-    public OrderDTO get(UUID id) {
-        return DtoMapper.toDto(find(id));
+    public OrderDTO get(UUID id, CurrentUser me) {
+        return DtoMapper.toDto(findVisible(id, me));
     }
 
+    /**
+     * Le client qui commande est celui du jeton. {@code consumerId} n'est gardé dans le corps que pour ne pas casser
+     * les applis de la v1 : absent, ou égal à l'identifiant du jeton. Un autre identifiant est refusé (403).
+     */
     @Transactional
-    public OrderDTO createInRestaurant(UUID restaurantId, OrderCreateRequest request) {
+    public OrderDTO createInRestaurant(UUID restaurantId, OrderCreateRequest request, CurrentUser me) {
+        if (request.consumerId() != null && !request.consumerId().equals(me.id())) {
+            throw new ForbiddenException("Vous ne pouvez commander que pour votre propre compte : "
+                    + "retirez consumerId, il est déduit de votre jeton");
+        }
         Restaurant restaurant = restaurants.findById(restaurantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Restaurant", restaurantId));
 
-        Consumer consumer = consumers.findById(request.consumerId())
-                .orElseThrow(() -> new ResourceNotFoundException("Consommateur", request.consumerId()));
+        Consumer consumer = consumers.findById(me.id())
+                .orElseThrow(() -> new ResourceNotFoundException("Consommateur", me.id()));
 
         Discount discount = findDiscount(request);
 
+        // Prix et libellé calculés ici, à partir de la carte du restaurant : le client n'envoie que plats et quantités.
+        Map<UUID, Dish> menu = dishes.findAllByRestaurant_IdAndIdIn(restaurantId,
+                        request.items().stream().map(OrderItemRequest::dishId).toList())
+                .stream().collect(Collectors.toMap(Dish::getId, Function.identity()));
+        BigDecimal price = BigDecimal.ZERO;
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < request.items().size(); i++) {
+            OrderItemRequest item = request.items().get(i);
+            Dish dish = menu.get(item.dishId());
+            if (dish == null) {
+                throw new InvalidFieldException("items[" + i + "].dishId", "ce plat n'est pas à la carte de ce restaurant");
+            }
+            price = price.add(dish.getPrice().multiply(BigDecimal.valueOf(item.quantity())));
+            lines.add(item.quantity() + "x " + dish.getName());
+        }
+
         Order order = new Order();
-        order.setName(request.name().trim());
-        order.setPrice(request.price());
+        order.setName(String.join(", ", lines));
+        order.setPrice(price);
         order.setDiscount(discount);
-        order.setTotalPrice(PriceCalculator.totalPrice(request.price(), discount));
+        order.setTotalPrice(PriceCalculator.totalPrice(price, discount));
         order.setConsumer(consumer);
         order.setRestaurant(restaurant);
         order.setStatus(OrderStatus.PENDING);
@@ -91,8 +152,10 @@ public class OrderService {
      * aux envois suivants avec la même clé, on renvoie exactement la même réponse sans rien débiter.
      */
     @Transactional
-    public PaymentDTO pay(UUID orderId, String idempotencyKey, OrderPayRequest request) {
+    public PaymentDTO pay(UUID orderId, String idempotencyKey, OrderPayRequest request, CurrentUser me) {
         String key = requireKey(idempotencyKey);
+        // Payer la commande d'un autre : 404, comme si elle n'existait pas (même réponse que pour la lire).
+        Order order = findVisible(orderId, me);
 
         Optional<Payment> existing = payments.findByIdempotencyKey(key);
         if (existing.isPresent()) {
@@ -104,7 +167,6 @@ public class OrderService {
             return objectMapper.readValue(payment.getResponseBody(), PaymentDTO.class);
         }
 
-        Order order = find(orderId);
         if (order.getStatus() == OrderStatus.PAID
                 || order.getStatus() == OrderStatus.DELIVERING
                 || order.getStatus() == OrderStatus.DELIVERED) {
@@ -130,7 +192,8 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public PaymentDTO getPayment(UUID orderId, UUID paymentId) {
+    public PaymentDTO getPayment(UUID orderId, UUID paymentId, CurrentUser me) {
+        findVisible(orderId, me);
         return payments.findById(paymentId)
                 .filter(p -> p.getOrder().getId().equals(orderId))
                 .map(DtoMapper::toDto)
@@ -166,41 +229,70 @@ public class OrderService {
         return null;
     }
 
-    private Order find(UUID id) {
-        return orders.findById(id).orElseThrow(() -> new ResourceNotFoundException("Commande", id));
+    /**
+     * Passage à « livrée » : par le livreur de la commande (ou l'admin), seulement depuis DELIVERING.
+     * La règle de rôle (un client reçoit 403) est dans SecurityConfig ; ici, la propriété : un livreur qui n'est pas
+     * celui de la commande reçoit 404.
+     */
+    @Transactional
+    public OrderDTO updateStatus(UUID id, OrderUpdateRequest request, CurrentUser me) {
+        Order order = findVisible(id, me);
+        if (request.status() != OrderStatus.DELIVERED) {
+            throw new InvalidFieldException("status", "seul le passage à DELIVERED est possible avec cette route");
+        }
+        if (order.getStatus() != OrderStatus.DELIVERING) {
+            throw new ConflictException("Seule une commande en cours de livraison (DELIVERING) peut passer à DELIVERED "
+                    + "(statut actuel : " + order.getStatus() + ")");
+        }
+        order.setStatus(OrderStatus.DELIVERED);
+        return DtoMapper.toDto(order);
     }
 
+    /**
+     * La commande si l'appelant a le droit de la voir, sinon 404 avec le même message que pour une commande qui
+     * n'existe pas : un client ne peut pas savoir si l'identifiant d'un autre correspond à une commande.
+     */
+    private Order findVisible(UUID id, CurrentUser me) {
+        Optional<Order> order = switch (me.role()) {
+            case CLIENT -> orders.findByIdAndConsumer_Id(id, me.id());
+            case COURSIER -> orders.findByIdAndCoursier_Id(id, me.id());
+            case ADMIN -> orders.findById(id);
+            case PARTNER -> Optional.empty();
+        };
+        return order.orElseThrow(() -> new ResourceNotFoundException("Commande", id));
+    }
+
+    /**
+     * Commandes d'un restaurant : l'admin les voit toutes ; un partenaire seulement si l'autorisation enregistrée en
+     * base (pas le contenu du jeton) porte le droit orders:read sur ce restaurant. Sinon 403, avant même de dire si le
+     * restaurant existe.
+     */
     @Transactional(readOnly = true)
-    public Page<OrderDTO> listByRestaurant(UUID restaurantId, Pageable pageable) {
+    public Page<OrderDTO> listByRestaurant(UUID restaurantId, Pageable pageable, CurrentUser me) {
+        if (me.is(Role.PARTNER)) {
+            boolean allowed = partnerAccesses.findById(me.id())
+                    .filter(access -> !access.isRevoked())
+                    .filter(access -> PartnerTokenService.ORDERS_READ.equals(access.getScope()))
+                    .filter(access -> restaurantId.equals(access.getRestaurantId()))
+                    .isPresent();
+            if (!allowed) {
+                throw new ForbiddenException("ce jeton partenaire ne donne pas accès aux commandes de ce restaurant");
+            }
+        } else if (!me.isAdmin()) {
+            throw new ForbiddenException("seuls un admin ou un partenaire autorisé lisent les commandes d'un restaurant");
+        }
         if (!restaurants.existsById(restaurantId)) {
             throw new ResourceNotFoundException("Restaurant", restaurantId);
         }
-        return orders.findByRestaurant_Id(restaurantId, pageable).map(DtoMapper::toDto);
+        return orders.findAllByRestaurant_Id(restaurantId, pageable).map(DtoMapper::toDto);
     }
 
+    /** Commandes d'un client, pour un accès partenaire consenti par ce client (étape 12, pas encore exposé). */
     @Transactional(readOnly = true)
     public Page<OrderDTO> listByConsumer(UUID consumerId, Pageable pageable) {
         if (!consumers.existsById(consumerId)) {
             throw new ResourceNotFoundException("Consommateur", consumerId);
         }
-        return orders.findByConsumer_Id(consumerId, pageable).map(DtoMapper::toDto);
-    }
-
-    @Transactional(readOnly = true)
-    public OrderDTO getForConsumer(UUID id, UUID consumerId) {
-        Order order = find(id);
-        if (!order.getConsumer().getId().equals(consumerId)) {
-            throw new ResourceNotFoundException("Commande", id);
-        }
-        return DtoMapper.toDto(order);
-    }
-
-    @Transactional
-    public PaymentDTO payForConsumer(UUID orderId, UUID consumerId, String idempotencyKey, OrderPayRequest request) {
-        Order order = find(orderId);
-        if (!order.getConsumer().getId().equals(consumerId)) {
-            throw new ResourceNotFoundException("Commande", orderId);
-        }
-        return pay(orderId, idempotencyKey, request);
+        return orders.findAllByConsumer_Id(consumerId, pageable).map(DtoMapper::toDto);
     }
 }

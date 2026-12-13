@@ -2,26 +2,31 @@ package com.miamzy.config;
 
 import com.miamzy.enumeration.DiscountType;
 import com.miamzy.enumeration.OrderStatus;
+import com.miamzy.enumeration.Role;
 import com.miamzy.mapper.DtoMapper;
 import com.miamzy.model.entity.Consumer;
 import com.miamzy.model.entity.Coursier;
 import com.miamzy.model.entity.Discount;
+import com.miamzy.model.entity.Dish;
 import com.miamzy.model.entity.Order;
 import com.miamzy.model.entity.Payment;
 import com.miamzy.model.entity.Restaurant;
+import com.miamzy.model.entity.User;
 import com.miamzy.repository.ConsumerRepository;
 import com.miamzy.repository.CoursierRepository;
 import com.miamzy.repository.DiscountRepository;
+import com.miamzy.repository.DishRepository;
 import com.miamzy.repository.OrderRepository;
 import com.miamzy.repository.PaymentRepository;
 import com.miamzy.repository.RestaurantRepository;
+import com.miamzy.repository.UserRepository;
 import com.miamzy.service.PriceCalculator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -30,22 +35,32 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.stream.IntStream;
 
 /**
- * Remplit une base vide avec des données réalistes : 24 restaurants, 40 consommateurs, 8 coursiers,
+ * Remplit une base vide avec des données réalistes : 24 restaurants, 40 consommateurs, 8 coursiers, 1 admin,
  * 4 remises et 5 000 commandes (avec leurs paiements). Tirage aléatoire à graine fixe : la même base à chaque fois.
- * Ne fait rien si la base contient déjà des restaurants, des consommateurs ou des commandes.
+ * Ne fait rien si la base contient déjà des comptes, des restaurants ou des commandes.
  * Désactivable avec {@code miamzy.seed.enabled=false} (c'est le cas dans les tests).
+ * <p><b>Données de démonstration seulement</b> : tous les comptes ont le même mot de passe, connu. En production,
+ * {@code miamzy.seed.enabled=false}, et l'admin est créé par l'équipe d'exploitation, jamais par l'API.
  */
 @Component
 public class DataSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
     private static final int ORDER_COUNT = 5_000;
-    /** Mot de passe commun aux comptes de démo, haché une seule fois (BCrypt est volontairement lent). */
-    private static final String DEMO_PASSWORD = "miamzy-demo";
+    private static final int CONSUMER_COUNT = 40;
+    private static final int COURSIER_COUNT = 8;
+    public static final String DEMO_ADMIN_EMAIL = "admin@miamzy.fr";
+    /** Comptes de démo faciles à retenir : les 2 premiers clients et le premier livreur. */
+    public static final String[] DEMO_CLIENT_EMAILS = {"client1@example.com", "client2@example.com"};
+    public static final String DEMO_COURSIER_EMAIL = "livreur@miamzy.fr";
 
     private static final String[][] RESTAURANTS = {
             {"Le Bouchon Lyonnais", "12 rue Mercière, 69002 Lyon"},
@@ -93,42 +108,72 @@ public class DataSeeder implements ApplicationRunner {
     private final DiscountRepository discounts;
     private final OrderRepository orders;
     private final PaymentRepository payments;
+    private final UserRepository users;
+    private final DishRepository dishes;
+    private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
     private final boolean enabled;
+    /** Mot de passe commun aux comptes de démo (MIAMZY_DEMO_PASSWORD, « miamzy-demo » par défaut). */
+    private final String demoPassword;
 
     public DataSeeder(RestaurantRepository restaurants, ConsumerRepository consumers, CoursierRepository coursiers,
                       DiscountRepository discounts, OrderRepository orders, PaymentRepository payments,
-                      ObjectMapper objectMapper, @Value("${miamzy.seed.enabled:true}") boolean enabled) {
+                      UserRepository users, DishRepository dishes, PasswordEncoder passwordEncoder,
+                      ObjectMapper objectMapper, @Value("${miamzy.seed.enabled:true}") boolean enabled,
+                      @Value("${miamzy.seed.demo-password:miamzy-demo}") String demoPassword) {
         this.restaurants = restaurants;
         this.consumers = consumers;
         this.coursiers = coursiers;
         this.discounts = discounts;
         this.orders = orders;
         this.payments = payments;
+        this.users = users;
+        this.dishes = dishes;
+        this.passwordEncoder = passwordEncoder;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
+        this.demoPassword = demoPassword;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (!enabled || restaurants.count() > 0 || consumers.count() > 0 || orders.count() > 0) {
+        if (!enabled || users.count() > 0 || restaurants.count() > 0 || orders.count() > 0) {
             return;
         }
         log.info("Base vide : génération des données de démo ({} commandes)...", ORDER_COUNT);
         Random random = new Random(42);
-        String passwordHash = new BCryptPasswordEncoder().encode(DEMO_PASSWORD);
+        // Une empreinte par compte, même si le mot de passe de démo est le même : chaque empreinte a son propre sel.
+        // Réutiliser une seule empreinte montrerait en base que ces comptes partagent le même mot de passe.
+        // BCrypt est lent exprès (~0,2 s) : les 49 empreintes sont calculées en parallèle.
+        Iterator<String> passwordHashes = IntStream.range(0, 1 + CONSUMER_COUNT + COURSIER_COUNT).parallel()
+                .mapToObj(i -> passwordEncoder.encode(demoPassword)).toList().iterator();
+        users.save(new User(DEMO_ADMIN_EMAIL, passwordHashes.next(), Role.ADMIN));
+        // Jamais de mot de passe dans les journaux, même celui de démo (il est dans le README).
+        log.warn("Comptes de démo créés avec un mot de passe connu (voir README, admin : {}) : ne jamais activer "
+                + "miamzy.seed.enabled en production", DEMO_ADMIN_EMAIL);
 
         List<Restaurant> savedRestaurants = restaurants.saveAll(buildRestaurants(random));
-        List<Consumer> savedConsumers = consumers.saveAll(buildConsumers(random, passwordHash));
-        List<Coursier> savedCoursiers = coursiers.saveAll(buildCoursiers(random, passwordHash));
+        Map<Restaurant, List<Dish>> menus = new LinkedHashMap<>();
+        for (int i = 0; i < savedRestaurants.size(); i++) {
+            menus.put(savedRestaurants.get(i), dishes.saveAll(buildMenu(i, savedRestaurants.get(i))));
+        }
+        List<Consumer> savedConsumers = consumers.saveAll(buildConsumers(random, passwordHashes));
+        List<Coursier> savedCoursiers = coursiers.saveAll(buildCoursiers(random, passwordHashes));
         List<Discount> savedDiscounts = discounts.saveAll(List.of(
                 discount("10", DiscountType.PERCENTAGE, "BIENVENUE10"), discount("20", DiscountType.PERCENTAGE, "MIAMZY20"),
                 discount("5.00", DiscountType.FIXED, "CINQEUROS"), discount("3.50", DiscountType.FIXED, "DESSERT")));
 
         List<Order> builtOrders = new ArrayList<>(ORDER_COUNT);
         for (int i = 0; i < ORDER_COUNT; i++) {
-            builtOrders.add(buildOrder(random, savedRestaurants, savedConsumers, savedCoursiers, savedDiscounts));
+            builtOrders.add(buildOrder(random, savedRestaurants, menus, savedConsumers, savedCoursiers, savedDiscounts));
+        }
+        // Le livreur de démo a toujours 2 commandes en cours de livraison (pour montrer le passage à « livrée »).
+        for (int i = 0; i < 2; i++) {
+            Order delivering = builtOrders.get(i);
+            delivering.setStatus(OrderStatus.DELIVERING);
+            delivering.setCoursier(savedCoursiers.get(0));
+            delivering.setCreatedAt(Instant.now().minus(Duration.ofMinutes(20L + 5L * i)));
         }
         List<Order> savedOrders = orders.saveAll(builtOrders);
 
@@ -169,16 +214,17 @@ public class DataSeeder implements ApplicationRunner {
         return list;
     }
 
-    private List<Consumer> buildConsumers(Random random, String passwordHash) {
+    private List<Consumer> buildConsumers(Random random, Iterator<String> passwordHashes) {
         List<Consumer> list = new ArrayList<>();
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < CONSUMER_COUNT; i++) {
             String firstname = pick(random, FIRSTNAMES);
             String lastname = pick(random, LASTNAMES);
             Consumer c = new Consumer();
+            String email = i < DEMO_CLIENT_EMAILS.length ? DEMO_CLIENT_EMAILS[i]
+                    : ascii(firstname) + "." + ascii(lastname) + i + "@example.com";
+            c.setUser(users.save(new User(email, passwordHashes.next(), Role.CLIENT)));
             c.setFirstname(firstname);
             c.setLastname(lastname);
-            c.setEmail(ascii(firstname) + "." + ascii(lastname) + i + "@example.com");
-            c.setPassword(passwordHash);
             c.setPhone(String.format("+33 6 %02d %02d %02d %02d", random.nextInt(100), random.nextInt(100),
                     random.nextInt(100), random.nextInt(100)));
             c.setAddress((random.nextInt(150) + 1) + " " + pick(random, STREETS) + ", 6900" + (random.nextInt(9) + 1) + " Lyon");
@@ -187,16 +233,16 @@ public class DataSeeder implements ApplicationRunner {
         return list;
     }
 
-    private List<Coursier> buildCoursiers(Random random, String passwordHash) {
+    private List<Coursier> buildCoursiers(Random random, Iterator<String> passwordHashes) {
         List<Coursier> list = new ArrayList<>();
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < COURSIER_COUNT; i++) {
             String firstname = pick(random, FIRSTNAMES);
             String lastname = pick(random, LASTNAMES);
             Coursier c = new Coursier();
+            String email = i == 0 ? DEMO_COURSIER_EMAIL : "coursier." + ascii(firstname) + i + "@miamzy.fr";
+            c.setUser(users.save(new User(email, passwordHashes.next(), Role.COURSIER)));
             c.setFirstname(firstname);
             c.setLastname(lastname);
-            c.setEmail("coursier." + ascii(firstname) + i + "@miamzy.fr");
-            c.setPassword(passwordHash);
             c.setPhone(String.format("+33 7 %02d %02d %02d %02d", random.nextInt(100), random.nextInt(100),
                     random.nextInt(100), random.nextInt(100)));
             list.add(c);
@@ -204,21 +250,45 @@ public class DataSeeder implements ApplicationRunner {
         return list;
     }
 
-    private Order buildOrder(Random random, List<Restaurant> restaurantList, List<Consumer> consumerList,
-                             List<Coursier> coursierList, List<Discount> discountList) {
+    /**
+     * Carte d'un restaurant : 3 plats et 2 extras, prix fixes. Le 1er plat du restaurant n° i est DISHES[i] (la
+     * Pizzeria Napoli, 3e de la liste, sert donc une Pizza Margherita).
+     */
+    private static List<Dish> buildMenu(int index, Restaurant restaurant) {
+        List<Dish> menu = new ArrayList<>();
+        for (int k = 0; k < 3; k++) {
+            int d = (index + 5 * k) % DISHES.length;
+            menu.add(new Dish(restaurant, DISHES[d], BigDecimal.valueOf(950 + 75L * d, 2))); // 9,50 € à 20,75 €
+        }
+        for (int k = 0; k < 2; k++) {
+            int e = (index + 3 * k) % EXTRAS.length;
+            menu.add(new Dish(restaurant, EXTRAS[e], BigDecimal.valueOf(250 + 50L * e, 2))); // 2,50 € à 6,00 €
+        }
+        return menu;
+    }
+
+    private Order buildOrder(Random random, List<Restaurant> restaurantList, Map<Restaurant, List<Dish>> menus,
+                             List<Consumer> consumerList, List<Coursier> coursierList, List<Discount> discountList) {
         Order order = new Order();
-        String name = (random.nextInt(2) + 1) + "x " + pick(random, DISHES);
+        Restaurant restaurant = restaurantList.get(random.nextInt(restaurantList.size()));
+        List<Dish> menu = menus.get(restaurant);
+        // Comme une vraie commande : le nom et le prix viennent de la carte (1 ou 2 plats, puis parfois un extra).
+        Dish main = menu.get(random.nextInt(3));
+        int quantity = random.nextInt(2) + 1;
+        String name = quantity + "x " + main.getName();
+        BigDecimal price = main.getPrice().multiply(BigDecimal.valueOf(quantity));
         if (random.nextBoolean()) {
-            name += ", 1x " + pick(random, EXTRAS);
+            Dish extra = menu.get(3 + random.nextInt(2));
+            name += ", 1x " + extra.getName();
+            price = price.add(extra.getPrice());
         }
         order.setName(name);
-        BigDecimal price = BigDecimal.valueOf(800 + random.nextInt(4200), 2); // entre 8,00 € et 49,99 €
         order.setPrice(price);
         Discount discount = random.nextInt(5) == 0 ? discountList.get(random.nextInt(discountList.size())) : null;
         order.setDiscount(discount);
         order.setTotalPrice(PriceCalculator.totalPrice(price, discount));
         order.setConsumer(consumerList.get(random.nextInt(consumerList.size())));
-        order.setRestaurant(restaurantList.get(random.nextInt(restaurantList.size())));
+        order.setRestaurant(restaurant);
 
         // Commandes réparties sur les 90 derniers jours : les plus anciennes sont livrées.
         long ageMinutes = random.nextInt(90 * 24 * 60);

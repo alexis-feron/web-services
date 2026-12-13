@@ -67,7 +67,9 @@ public class DiscountController {
             description = "PERCENTAGE : discount entre 0 (exclu) et 100. FIXED : discount en euros, 2 décimales max.")
     @ApiResponse(responseCode = "201", description = "Remise créée",
             headers = @Header(name = "Location", description = "URL de la remise créée"))
-    @ApiResponse(responseCode = "400", description = "Champ manquant ou invalide (ex. pourcentage > 100), ou JSON illisible",
+    @ApiResponse(responseCode = "400", description = "JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Champ manquant ou invalide (ex. pourcentage > 100)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     public ResponseEntity<DiscountDTO> create(@Valid @RequestBody DiscountCreateRequest request) {
         DiscountDTO created = service.create(request);

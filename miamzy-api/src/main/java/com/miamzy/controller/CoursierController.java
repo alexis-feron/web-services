@@ -11,6 +11,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.miamzy.security.CurrentUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,11 +35,13 @@ public class CoursierController {
     }
 
     @PostMapping
-    @Operation(operationId = "createCoursier", summary = "Créer un compte coursier",
+    @Operation(operationId = "createCoursier", summary = "Créer un compte coursier (admin)",
             description = "Le mot de passe est haché (BCrypt) avant stockage. La réponse ne contient ni email, ni téléphone, ni mot de passe.")
     @ApiResponse(responseCode = "201", description = "Compte créé",
             headers = @Header(name = "Location", description = "URL du profil créé"))
-    @ApiResponse(responseCode = "400", description = "Champ manquant ou invalide, ou JSON illisible",
+    @ApiResponse(responseCode = "400", description = "JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Champ manquant ou invalide (voir errors)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     @ApiResponse(responseCode = "409", description = "Un compte existe déjà avec cet email",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
@@ -64,17 +68,19 @@ public class CoursierController {
     @Operation(operationId = "updateCoursier", summary = "Modifier son profil",
             description = "Mise à jour partielle : seuls les champs envoyés sont modifiés. L'email et le mot de passe ne se changent pas ici.")
     @ApiResponse(responseCode = "200", description = "Profil mis à jour")
-    @ApiResponse(responseCode = "400", description = "Champ invalide, identifiant invalide ou JSON illisible",
+    @ApiResponse(responseCode = "400", description = "Identifiant qui n'est pas un UUID, ou JSON illisible",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
+    @ApiResponse(responseCode = "422", description = "Champ invalide (voir errors)",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
     @ApiResponse(responseCode = "404", description = "Coursier introuvable",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ErrorDTO.class)))
-    public CoursierDTO update(@PathVariable UUID id, @Valid @RequestBody CoursierUpdateRequest request) {
-        return service.update(id, request);
+    public CoursierDTO update(@PathVariable UUID id, @Valid @RequestBody CoursierUpdateRequest request, @AuthenticationPrincipal CurrentUser me) {
+        return service.update(id, request, me);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(operationId = "deleteCoursier", summary = "Supprimer son compte",
+    @Operation(operationId = "deleteCoursier", summary = "Supprimer un compte coursier (admin)",
             description = "Refusé si le coursier a déjà passé des commandes (historique à conserver).")
     @ApiResponse(responseCode = "204", description = "Compte supprimé")
     @ApiResponse(responseCode = "400", description = "Identifiant qui n'est pas un UUID",

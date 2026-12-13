@@ -1,26 +1,28 @@
 package com.miamzy.model.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
-@Schema(name = "OrderCreate", description = "Création d'une commande dans un restaurant")
+/**
+ * Le client choisit des plats et des quantités ; le nom et le prix de la commande sont calculés par le serveur à partir
+ * de la carte. Un champ {@code name}, {@code price}, {@code totalPrice} ou {@code status} envoyé quand même est ignoré.
+ */
+@Schema(name = "OrderCreate", description = "Création d'une commande dans un restaurant. Le prix est calculé par le "
+        + "serveur à partir de la carte : un prix envoyé par le client est ignoré.")
 public record OrderCreateRequest(
-        @Schema(description = "Description des articles commandés", example = "2x Tacos XL, 1x Tiramisu")
-        @NotBlank @Size(max = 255) String name,
+        @Schema(description = "Les plats commandés (1 à 10 lignes)")
+        @NotEmpty @Size(max = 10) List<@NotNull @Valid OrderItemRequest> items,
 
-        @Schema(description = "Montant brut de la commande en euros", example = "24.50")
-        @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 8, fraction = 2)
-        BigDecimal price,
-
-        @Schema(description = "Identifiant du consommateur qui passe la commande", example = "3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10")
-        @NotNull UUID consumerId,
+        @Schema(description = "Déprécié (bloc 2) : le client qui commande est celui du jeton. Facultatif ; s'il est envoyé, "
+                + "il doit être égal à l'identifiant du client connecté (sinon 403).",
+                example = "3f6c1d2e-8b4a-4c1e-9f0a-2b7d5e6a9c10", nullable = true, deprecated = true)
+        UUID consumerId,
 
         @Schema(description = "Identifiant d'une remise optionnelle à appliquer", nullable = true)
         UUID discountId,

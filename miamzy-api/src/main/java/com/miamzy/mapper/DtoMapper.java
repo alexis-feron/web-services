@@ -19,6 +19,10 @@ public final class DtoMapper {
         return new RestaurantDTO(r.getId(), r.getName(), r.getAddress(), r.getPhone(), r.getEmail());
     }
 
+    public static DishDTO toDto(Dish d) {
+        return new DishDTO(d.getId(), d.getName(), d.getPrice());
+    }
+
     public static DiscountDTO toDto(Discount d) {
         return new DiscountDTO(d.getId(), d.getDiscount(), d.getDiscountType(), d.getCode());
     }

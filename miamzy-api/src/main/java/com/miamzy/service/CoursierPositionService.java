@@ -1,9 +1,13 @@
 package com.miamzy.service;
 
+import com.miamzy.enumeration.OrderStatus;
+import com.miamzy.exception.ForbiddenException;
 import com.miamzy.exception.ResourceNotFoundException;
 import com.miamzy.model.dto.CoursierPositionDTO;
 import com.miamzy.model.dto.request.PositionUpdateRequest;
 import com.miamzy.repository.CoursierRepository;
+import com.miamzy.repository.OrderRepository;
+import com.miamzy.security.CurrentUser;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -30,17 +34,22 @@ public class CoursierPositionService {
     static final Duration SUBSCRIPTION_TIMEOUT = Duration.ofMinutes(30);
 
     private final CoursierRepository coursiers;
+    private final OrderRepository orders;
     private final Map<UUID, CoursierPositionDTO> lastPositions = new ConcurrentHashMap<>();
     private final Map<UUID, List<SseEmitter>> subscribers = new ConcurrentHashMap<>();
     private final ExecutorService broadcaster = Executors.newVirtualThreadPerTaskExecutor();
 
-    public CoursierPositionService(CoursierRepository coursiers) {
+    public CoursierPositionService(CoursierRepository coursiers, OrderRepository orders) {
         this.coursiers = coursiers;
+        this.orders = orders;
     }
 
     /** Remplace la position courante du livreur (PUT : on ne garde pas l'historique) et la diffuse aux abonnés. */
-    public CoursierPositionDTO update(UUID coursierId, PositionUpdateRequest request) {
+    public CoursierPositionDTO update(UUID coursierId, PositionUpdateRequest request, CurrentUser me) {
         requireCoursier(coursierId);
+        if (!coursierId.equals(me.id())) {
+            throw new ForbiddenException("Un livreur ne peut envoyer que sa propre position");
+        }
         CoursierPositionDTO position = new CoursierPositionDTO(coursierId, request.latitude(), request.longitude(), Instant.now());
         lastPositions.put(coursierId, position);
         for (SseEmitter emitter : subscribers.getOrDefault(coursierId, List.of())) {
@@ -49,8 +58,8 @@ public class CoursierPositionService {
         return position;
     }
 
-    public CoursierPositionDTO get(UUID coursierId) {
-        requireCoursier(coursierId);
+    public CoursierPositionDTO get(UUID coursierId, CurrentUser me) {
+        requireVisible(coursierId, me);
         CoursierPositionDTO position = lastPositions.get(coursierId);
         if (position == null) {
             throw new ResourceNotFoundException("Position du coursier", coursierId);
@@ -59,8 +68,8 @@ public class CoursierPositionService {
     }
 
     /** Abonnement SSE : envoie tout de suite la dernière position connue, puis chaque nouvelle position. */
-    public SseEmitter subscribe(UUID coursierId) {
-        requireCoursier(coursierId);
+    public SseEmitter subscribe(UUID coursierId, CurrentUser me) {
+        requireVisible(coursierId, me);
         SseEmitter emitter = new SseEmitter(SUBSCRIPTION_TIMEOUT.toMillis());
         subscribers.computeIfAbsent(coursierId, id -> new CopyOnWriteArrayList<>()).add(emitter);
         emitter.onCompletion(() -> unsubscribe(coursierId, emitter));
@@ -90,6 +99,20 @@ public class CoursierPositionService {
         List<SseEmitter> list = subscribers.get(coursierId);
         if (list != null) {
             list.remove(emitter);
+        }
+    }
+
+    /**
+     * La position d'un livreur est une donnée sensible (on suit quelqu'un en temps réel) : visible par lui-même,
+     * l'admin, et le client à qui il livre une commande en ce moment. Pour les autres : 404, comme un livreur inconnu.
+     */
+    private void requireVisible(UUID coursierId, CurrentUser me) {
+        requireCoursier(coursierId);
+        boolean visible = me.isAdmin()
+                || coursierId.equals(me.id())
+                || orders.existsByConsumer_IdAndCoursier_IdAndStatus(me.id(), coursierId, OrderStatus.DELIVERING);
+        if (!visible) {
+            throw new ResourceNotFoundException("Coursier", coursierId);
         }
     }
 
