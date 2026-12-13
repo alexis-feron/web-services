@@ -132,7 +132,8 @@ public class DataSeeder implements ApplicationRunner {
         this.passwordEncoder = passwordEncoder;
         this.objectMapper = objectMapper;
         this.enabled = enabled;
-        this.demoPassword = demoPassword;
+        // Une variable présente mais vide (MIAMZY_DEMO_PASSWORD= dans un .env copié de l'exemple) compte comme absente.
+        this.demoPassword = demoPassword == null || demoPassword.isBlank() ? "miamzy-demo" : demoPassword;
     }
 
     @Override
