@@ -1,0 +1,49 @@
+===== Étape 3 : un jeton qu'on ne peut pas modifier =====
+Jeton authentique d'une cliente (Carla) :
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"eb8aca10-b0f2-4755-9b93-7d3c6f748dee","role":"CLIENT","exp":1797194825,"iat":1797193925,"jti":"0eb91355-f97c-4a00-9953-f18dd63aa6cd"}
+  signature   : CEn7n4d5_Bb1jLpC4KqIiQy8qqSEU1_kdbSvgLK6b7Q
+
+--- Témoin : avec son vrai jeton, la route admin répond 403 (elle est CLIENT) ---
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...kdbSvgLK6b7Q'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/admin/orders","status":403,"title":"Forbidden"}
+
+--- Jeton falsifié : role-modifie ---
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"eb8aca10-b0f2-4755-9b93-7d3c6f748dee","role":"ADMIN","exp":1797194825,"iat":1797193925,"jti":"0eb91355-f97c-4a00-9953-f18dd63aa6cd"}
+  signature   : CEn7n4d5_Bb1jLpC4KqIiQy8qqSEU1_kdbSvgLK6b7Q
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...kdbSvgLK6b7Q'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer error="invalid_token"
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Jeton invalide ou expiré : connectez-vous (POST /api/v1/tokens) pour en obtenir un nouveau","instance":"/api/v1/admin/orders","status":401,"title":"Unauthorized"}
+
+--- Jeton falsifié : sans-signature ---
+  en-tête     : {"alg":"none","typ":"JWT"}
+  contenu     : {"iss":"miamzy-api","sub":"eb8aca10-b0f2-4755-9b93-7d3c6f748dee","role":"ADMIN","exp":1797194825,"iat":1797193925,"jti":"0eb91355-f97c-4a00-9953-f18dd63aa6cd"}
+  signature   : <vide>
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJhbGciOiJub25lIiwidHlw...jNhYTZjZCJ9.'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer error="invalid_token"
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Jeton invalide ou expiré : connectez-vous (POST /api/v1/tokens) pour en obtenir un nouveau","instance":"/api/v1/admin/orders","status":401,"title":"Unauthorized"}
+
+--- Jeton falsifié : autre-cle ---
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"eb8aca10-b0f2-4755-9b93-7d3c6f748dee","role":"ADMIN","exp":1797194825,"iat":1797193925,"jti":"0eb91355-f97c-4a00-9953-f18dd63aa6cd"}
+  signature   : bziSNor2FiC-T8EaqfljAF3uRHOK3WJjE0NyupgQ3uI
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...jE0NyupgQ3uI'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer error="invalid_token"
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Jeton invalide ou expiré : connectez-vous (POST /api/v1/tokens) pour en obtenir un nouveau","instance":"/api/v1/admin/orders","status":401,"title":"Unauthorized"}

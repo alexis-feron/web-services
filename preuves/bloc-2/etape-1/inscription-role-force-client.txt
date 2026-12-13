@@ -1,0 +1,20 @@
+===== Étape 1 : l'inscription crée un CLIENT, quoi qu'on envoie =====
+(on tente de s'inscrire directement en ADMIN)
+
+$ curl -X POST http://localhost:8080/api/v1/consumers -d '{"firstname":"Eve","lastname":"Pirate","email":"eve.17971939134507@example.com","password":"motdepasse123","role":"ADMIN","roles":["ADMIN"],"isAdmin":true}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/consumers/2bac1067-fc31-4299-8316-ef3de8bcdc44
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"2bac1067-fc31-4299-8316-ef3de8bcdc44","firstname":"Eve","lastname":"Pirate","address":null}
+
+Connexion d'Eve, puis lecture du rôle dans son jeton :
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"2bac1067-fc31-4299-8316-ef3de8bcdc44","role":"CLIENT","exp":1797194814,"iat":1797193914,"jti":"a516201d-0258-44c7-9799-02fc3abef37a"}
+  signature   : wNhjyAsfoi2ENUOp3acsFopKag8xrL_G4R5I0-7LK08
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...G4R5I0-7LK08'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/admin/orders","status":403,"title":"Forbidden"}

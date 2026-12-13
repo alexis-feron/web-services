@@ -1,0 +1,24 @@
+Journal du serveur pendant la série de l'étape 6 (lignes de com.miamzy.service.AuthService, compte attaqué : victime.179719394830068@example.com).
+Copié tel quel depuis la sortie de l'API, seul le préfixe Spring (pid, thread) est raccourci.
+
+2026-12-13T21:32:29.159 WARN AuthService : Échec de connexion : compte=v***@example.com ip=0:0:0:0:0:0:0:1 échec 1/5
+2026-12-13T21:32:29.523 WARN AuthService : Échec de connexion : compte=v***@example.com ip=0:0:0:0:0:0:0:1 échec 2/5
+2026-12-13T21:32:29.914 WARN AuthService : Échec de connexion : compte=v***@example.com ip=0:0:0:0:0:0:0:1 échec 3/5
+2026-12-13T21:32:30.263 WARN AuthService : Échec de connexion : compte=v***@example.com ip=0:0:0:0:0:0:0:1 échec 4/5
+2026-12-13T21:32:30.668 WARN AuthService : Échec de connexion : compte=v***@example.com ip=0:0:0:0:0:0:0:1 échec 5/5
+2026-12-13T21:32:30.668 WARN AuthService : Connexion bloquée 15 min pour le compte v***@example.com
+2026-12-13T21:32:30.830 WARN AuthService : Connexion refusée (bloquée) : compte=v***@example.com ip=0:0:0:0:0:0:0:1
+2026-12-13T21:32:31.004 WARN AuthService : Connexion refusée (bloquée) : compte=v***@example.com ip=0:0:0:0:0:0:0:1
+
+Les mots de passe tentés, le bon mot de passe, l'email complet ou le mot de passe de démo apparaissent-ils
+dans le journal COMPLET de l'exécution (démarrage, données de démo et toutes les étapes compris) ?
+$ grep -c <texte> api.log
+  essai-1-azerty                           0
+  essai-2-azerty                           0
+  essai-3-azerty                           0
+  essai-4-azerty                           0
+  essai-5-azerty                           0
+  essai-6-azerty                           0
+  motdepasse-Victime                       0
+  victime.179719394830068@example.com      0
+  miamzy-demo                              0

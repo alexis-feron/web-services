@@ -1,0 +1,192 @@
+Les routes du TP 1 avec l'authentification du bloc 2 : ./scripts/all-routes-demo.sh http://localhost:8080
+Chaque appel porte le jeton du rôle qui a le droit de l'utiliser. Mêmes codes qu'au TP 1 (201, 200, 204, 409).
+===== Connexion (bloc 2) =====
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"admin@miamzy.fr","password":"miamzy-demo"}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"accessToken":"eyJraWQiOiJIVG5nVWZuQUItNnhBVEs5cHpSLUR5eEJkRGE1SkFMYUtZZGRjMEk0SkRBIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiYzMzOTU1MGMtNDM5ZC00YjJlLTlmNTItNjM2ODM0ZTBjZmNkIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzk3MTk0ODg5LCJpYXQiOjE3OTcxOTM5ODksImp0aSI6Ijg3ZWM3ZjQ4LTYxMWQtNDZkMy1iMWZiLTVlMWRmOGM0YzljZCJ9.ye5OkJ6E_lnEWZD08W_mKmQBk782i97-RYicZHXS_30","tokenType":"Bearer","expiresIn":900}
+
+===== Restaurants (lecture : tout utilisateur connecté ; gestion : admin) =====
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants?size=2 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"content":[{"id":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","name":"Bagel Street","address":"2 rue Neuve, 69001 Lyon","phone":"+33 4 72 95 59 23","email":"contact@bagelstreet.fr"},{"id":"5c6bc6c9-0910-401d-a96d-9e1fdf570293","name":"Bao Bar","address":"40 rue d'Algérie, 69001 Lyon","phone":"+33 4 74 56 60 10","email":"contact@baobar.fr"}],"page":{"size":2,"number":0,"totalElements":24,"totalPages":12}}
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"name":"Demo Bistrot","address":"1 place Bellecour, 69002 Lyon","phone":"+33 4 72 00 00 00","email":"demo@bistrot.fr"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1
+Content-Type: application/json
+{"id":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","name":"Demo Bistrot","address":"1 place Bellecour, 69002 Lyon","phone":"+33 4 72 00 00 00","email":"demo@bistrot.fr"}
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","name":"Demo Bistrot","address":"1 place Bellecour, 69002 Lyon","phone":"+33 4 72 00 00 00","email":"demo@bistrot.fr"}
+
+$ curl -X PATCH http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"name":"Demo Bistrot Bellecour"}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","name":"Demo Bistrot Bellecour","address":"1 place Bellecour, 69002 Lyon","phone":"+33 4 72 00 00 00","email":"demo@bistrot.fr"}
+--- La carte : c'est elle qui fixe les prix (bloc 2, étape 7) ---
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1/dishes -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"name":"Pizza Margherita","price":10.00}'
+HTTP/1.1 201 
+Content-Type: application/json
+{"id":"139054f9-ef2f-4df0-851a-384436a3e289","name":"Pizza Margherita","price":10.00}
+
+===== Consumers (inscription publique, puis chacun son profil) =====
+
+$ curl -X POST http://localhost:8080/api/v1/consumers -d '{"firstname":"Alex","lastname":"Demo","email":"alex.demo1797193989@example.com","password":"motdepasse123","address":"5 rue Neuve, 69001 Lyon","phone":"+33 6 00 00 00 01"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/consumers/20842ccb-08db-4d00-be82-8abd3d475b66
+Content-Type: application/json
+{"id":"20842ccb-08db-4d00-be82-8abd3d475b66","firstname":"Alex","lastname":"Demo","address":"5 rue Neuve, 69001 Lyon"}
+
+$ curl -X GET http://localhost:8080/api/v1/consumers/20842ccb-08db-4d00-be82-8abd3d475b66 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"20842ccb-08db-4d00-be82-8abd3d475b66","firstname":"Alex","lastname":"Demo","address":"5 rue Neuve, 69001 Lyon"}
+
+$ curl -X PATCH http://localhost:8080/api/v1/consumers/20842ccb-08db-4d00-be82-8abd3d475b66 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"address":"8 rue Neuve, 69001 Lyon"}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"20842ccb-08db-4d00-be82-8abd3d475b66","firstname":"Alex","lastname":"Demo","address":"8 rue Neuve, 69001 Lyon"}
+
+===== Discounts (admin) =====
+
+$ curl -X POST http://localhost:8080/api/v1/discounts -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"discount":15,"discountType":"PERCENTAGE","code":"DEMO1797193989"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/discounts/7713e704-a1b8-499e-89af-428cc63d4947
+Content-Type: application/json
+{"id":"7713e704-a1b8-499e-89af-428cc63d4947","discount":15,"discountType":"PERCENTAGE","code":"DEMO1797193989"}
+
+$ curl -X GET http://localhost:8080/api/v1/discounts?size=2 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"content":[{"id":"54e3a79a-f4b4-4491-8abb-e8a43c136175","discount":3.5,"discountType":"FIXED","code":"DESSERT"},{"id":"d7959f1d-005f-45fd-b2ba-ccd508e9e46b","discount":5,"discountType":"FIXED","code":"CINQEUROS"}],"page":{"size":2,"number":0,"totalElements":5,"totalPages":3}}
+
+$ curl -X GET http://localhost:8080/api/v1/discounts/7713e704-a1b8-499e-89af-428cc63d4947 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"7713e704-a1b8-499e-89af-428cc63d4947","discount":15,"discountType":"PERCENTAGE","code":"DEMO1797193989"}
+
+===== Orders (les 5 besoins du sujet, en tant que client) =====
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1/dishes -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+[{"id":"139054f9-ef2f-4df0-851a-384436a3e289","name":"Pizza Margherita","price":10}]
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"items":[{"dishId":"139054f9-ef2f-4df0-851a-384436a3e289","quantity":2}],"promoCode":"demo1797193989"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/orders/3c91db5f-a355-4c32-8f6e-2e7089d632e2
+Content-Type: application/json
+{"id":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","name":"2x Pizza Margherita","price":20,"totalPrice":17.00,"status":"PENDING","createdAt":"2026-12-13T20:33:12.918820700Z","discountId":"7713e704-a1b8-499e-89af-428cc63d4947","consumerId":"20842ccb-08db-4d00-be82-8abd3d475b66","restaurantId":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","coursierId":null}
+
+$ curl -X GET http://localhost:8080/api/v1/orders?size=2 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"content":[{"id":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","name":"2x Pizza Margherita","price":20,"totalPrice":17,"status":"PENDING","createdAt":"2026-12-13T20:33:12.918Z","discountId":"7713e704-a1b8-499e-89af-428cc63d4947","consumerId":"20842ccb-08db-4d00-be82-8abd3d475b66","restaurantId":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","coursierId":null}],"page":{"size":2,"number":0,"totalElements":1,"totalPages":1}}
+
+$ curl -X GET http://localhost:8080/api/v1/orders/3c91db5f-a355-4c32-8f6e-2e7089d632e2 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","name":"2x Pizza Margherita","price":20,"totalPrice":17,"status":"PENDING","createdAt":"2026-12-13T20:33:12.918Z","discountId":"7713e704-a1b8-499e-89af-428cc63d4947","consumerId":"20842ccb-08db-4d00-be82-8abd3d475b66","restaurantId":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","coursierId":null}
+
+$ curl -X POST http://localhost:8080/api/v1/orders/3c91db5f-a355-4c32-8f6e-2e7089d632e2/payments -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -H 'Idempotency-Key: demo-1797193989' -d '{"paymentMethod":"CARD"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/orders/3c91db5f-a355-4c32-8f6e-2e7089d632e2/payments/e641271e-8944-496f-be4a-67cb3a0a93f8
+Content-Type: application/json
+{"id":"e641271e-8944-496f-be4a-67cb3a0a93f8","orderId":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","amount":17,"paymentMethod":"CARD","orderStatus":"PAID","createdAt":"2026-12-13T20:33:13.535029700Z"}
+
+$ curl -X GET http://localhost:8080/api/v1/orders/3c91db5f-a355-4c32-8f6e-2e7089d632e2/payments/e641271e-8944-496f-be4a-67cb3a0a93f8 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"e641271e-8944-496f-be4a-67cb3a0a93f8","orderId":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","amount":17,"paymentMethod":"CARD","orderStatus":"PAID","createdAt":"2026-12-13T20:33:13.535Z"}
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=2 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"content":[{"id":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","name":"2x Pizza Margherita","price":20,"totalPrice":17,"status":"PAID","createdAt":"2026-12-13T20:33:12.918Z","discountId":"7713e704-a1b8-499e-89af-428cc63d4947","consumerId":"20842ccb-08db-4d00-be82-8abd3d475b66","restaurantId":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","coursierId":null},{"id":"85210a1d-3bfc-47c4-a4e8-41c0e9cb3242","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:37.082Z","discountId":null,"consumerId":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","restaurantId":"95287181-2d9
+
+===== Coursiers (créés par l'admin ; chacun gère son profil et sa position) =====
+
+$ curl -X POST http://localhost:8080/api/v1/coursiers -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"firstname":"Yanis","lastname":"Demo","email":"yanis.demo1797193989@miamzy.fr","password":"motdepasse123","phone":"+33 7 00 00 00 01"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b
+Content-Type: application/json
+{"id":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","firstname":"Yanis","lastname":"Demo"}
+
+$ curl -X GET http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","firstname":"Yanis","lastname":"Demo"}
+
+$ curl -X PATCH http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"phone":"+33 7 00 00 00 02"}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","firstname":"Yanis","lastname":"Demo"}
+
+$ curl -X PUT http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b/position -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"latitude":45.7578,"longitude":4.8320}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"coursierId":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","latitude":45.7578,"longitude":4.832,"recordedAt":"2026-12-13T20:33:15.537963900Z"}
+
+$ curl -X GET http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b/position -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 200 
+Content-Type: application/json
+{"coursierId":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","latitude":45.7578,"longitude":4.832,"recordedAt":"2026-12-13T20:33:15.537963900Z"}
+
+$ curl -N --max-time 2 http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b/position-events -H 'Authorization: Bearer ...'
+event:position
+id:2026-12-13T20:33:15.537963900Z
+data: {"coursierId":"bc7a1cb3-3fc2-48f6-873b-b366ad95a72b","latitude":45.7578,"longitude":4.832,"recordedAt":"2026-12-13T20:33:15.537963900Z"}
+
+
+
+===== Livraison (livreur de démo) =====
+
+$ curl -X PATCH http://localhost:8080/api/v1/orders/672bf626-2631-429e-ba4b-5400dd396b19 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"status":"DELIVERED"}'
+HTTP/1.1 200 
+Content-Type: application/json
+{"id":"672bf626-2631-429e-ba4b-5400dd396b19","name":"2x Kebab assiette, 1x Tiramisu","price":38.5,"totalPrice":38.5,"status":"DELIVERED","createdAt":"2026-12-13T20:06:51.722Z","discountId":null,"consumerId":"8e4f1683-cb9d-4ca9-8cf2-ec2198ac630f","restaurantId":"8d983ab1-5944-40ef-8e32-8d0cf8ee1e73","coursierId":"5d2f2fe3-21ed-485f-8565-cc6d11422d87"}
+
+===== Suppressions =====
+
+$ curl -X DELETE http://localhost:8080/api/v1/coursiers/bc7a1cb3-3fc2-48f6-873b-b366ad95a72b -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 204 
+
+$ curl -X DELETE http://localhost:8080/api/v1/discounts/7713e704-a1b8-499e-89af-428cc63d4947 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 409 
+Content-Type: application/problem+json
+{"detail":"Cette remise est utilisée par des commandes : elle ne peut pas être supprimée","instance":"/api/v1/discounts/7713e704-a1b8-499e-89af-428cc63d4947","status":409,"title":"Conflict"}
+
+$ curl -X DELETE http://localhost:8080/api/v1/consumers/20842ccb-08db-4d00-be82-8abd3d475b66 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 409 
+Content-Type: application/problem+json
+{"detail":"Ce consommateur a des commandes : son compte ne peut pas être supprimé","instance":"/api/v1/consumers/20842ccb-08db-4d00-be82-8abd3d475b66","status":409,"title":"Conflict"}
+
+$ curl -X DELETE http://localhost:8080/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1 -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 409 
+Content-Type: application/problem+json
+{"detail":"Ce restaurant a des commandes : il ne peut pas être supprimé","instance":"/api/v1/restaurants/6dbdcff4-4990-4ba5-a69e-95e777055ba1","status":409,"title":"Conflict"}
+
+$ curl -X POST http://localhost:8080/api/v1/discounts -H 'Authorization: Bearer eyJraWQiOiJIVG5n...' -d '{"discount":2.00,"discountType":"FIXED"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/discounts/235270d6-afe6-437b-a5cc-0ad623c0e98d
+Content-Type: application/json
+{"id":"235270d6-afe6-437b-a5cc-0ad623c0e98d","discount":2.00,"discountType":"FIXED","code":null}
+
+$ curl -X DELETE http://localhost:8080/api/v1/discounts/235270d6-afe6-437b-a5cc-0ad623c0e98d -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 204 
+
+$ curl -X POST http://localhost:8080/api/v1/consumers -d '{"firstname":"Temp","lastname":"Demo","email":"temp1797193989@example.com","password":"motdepasse123"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/consumers/847072b9-496a-4c44-9aa6-6f22c7f606ed
+Content-Type: application/json
+{"id":"847072b9-496a-4c44-9aa6-6f22c7f606ed","firstname":"Temp","lastname":"Demo","address":null}
+
+$ curl -X DELETE http://localhost:8080/api/v1/consumers/847072b9-496a-4c44-9aa6-6f22c7f606ed -H 'Authorization: Bearer eyJraWQiOiJIVG5n...'
+HTTP/1.1 204 

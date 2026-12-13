@@ -1,0 +1,30 @@
+API lancée avec : MIAMZY_JWT_TTL=10s java -jar miamzy-api.jar   (durée de vie réduite pour ne pas attendre 15 min)
+
+===== Étape 2 : un jeton expiré (API lancée avec MIAMZY_JWT_TTL=10s) =====
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"admin@miamzy.fr","password":"miamzy-demo"}'
+HTTP/1.1 200 
+Cache-Control: no-store
+Content-Type: application/json
+{"accessToken":"eyJraWQiOiJDblBCR2J5aUNXbjZPTDMtQ0g5NUFKUE5RV2xVRHo3eUcyRUpLSkZIZFhjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiYzMzOTU1MGMtNDM5ZC00YjJlLTlmNTItNjM2ODM0ZTBjZmNkIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzk3MTk0MDU4LCJpYXQiOjE3OTcxOTQwNDgsImp0aSI6ImYzMjAxZWFhLTBlMDctNGE4Ny1iMWRhLTYxZGYxZjlhYzQwMiJ9.5bCio1dVrdGxPx7GW6Rhk01s6Ui7CJs6mdNr6mJihu0","tokenType":"Bearer","expiresIn":10}
+  en-tête     : {"kid":"CnPBGbyiCWn6OL3-CH95AJPNQWlUDz7yG2EJKJFHdXc","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"c339550c-439d-4b2e-9f52-636834e0cfcd","role":"ADMIN","exp":1797194058,"iat":1797194048,"jti":"f3201eaa-0e07-4a87-b1da-61df1f9ac402"}
+  signature   : 5bCio1dVrdGxPx7GW6Rhk01s6Ui7CJs6mdNr6mJihu0
+
+--- Tout de suite : le jeton est accepté ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJDblBCR2J5aUNX...6mdNr6mJihu0'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"3c91db5f-a355-4c32-8f6e-2e7089d632e2","name":"2x Pizza Margherita","price":20,"totalPrice":17,"status":"PAID","createdAt":"2026-12-13T20:33:12.918Z","discountId":"7713e704-a1b8-499e-89af-428cc63d4947","consumerId":"20842ccb-08db-4d00-be82-8abd3d475b66","restaurantId":"6dbdcff4-4990-4ba5-a69e-95e777055ba1","coursierId":null}],"page":{"size":1,"number":0,"totalElements":5004,"totalPages":5004}}
+
+--- 12 secondes plus tard (20:34:08 -> attente) ---
+heure : 20:34:20Z, exp du jeton : 1797194058 (secondes Unix ; maintenant : 1797194061)
+
+$ curl -X GET http://localhost:8080/api/v1/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJDblBCR2J5aUNX...6mdNr6mJihu0'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer error="invalid_token"
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Jeton invalide ou expiré : connectez-vous (POST /api/v1/tokens) pour en obtenir un nouveau","instance":"/api/v1/orders","status":401,"title":"Unauthorized"}

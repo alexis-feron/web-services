@@ -1,0 +1,65 @@
+===== Étape 6 : 6 essais de mot de passe sur le même compte, puis le bon =====
+Compte attaqué : victime.179719394830068@example.com (mot de passe réel : motdepasse-Victime)
+
+--- Essai 1 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-1-azerty"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Essai 2 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-2-azerty"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Essai 3 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-3-azerty"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Essai 4 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-4-azerty"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Essai 5 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-5-azerty"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Essai 6 ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"essai-6-azerty"}'
+HTTP/1.1 429 
+Retry-After: 900
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Trop de tentatives de connexion : réessayez dans 900 s","instance":"/api/v1/tokens","status":429,"title":"Too Many Requests"}
+
+--- Essai 7 : le BON mot de passe, pendant le blocage : refusé aussi ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"victime.179719394830068@example.com","password":"motdepasse-Victime"}'
+HTTP/1.1 429 
+Retry-After: 900
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Trop de tentatives de connexion : réessayez dans 900 s","instance":"/api/v1/tokens","status":429,"title":"Too Many Requests"}

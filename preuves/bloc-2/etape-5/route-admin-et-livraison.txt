@@ -1,0 +1,60 @@
+===== Étape 5 : des routes réservées =====
+--- Route admin, appelée par l'admin : 200, les commandes de tous les clients ---
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=3 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...H17S8nm2Aq30'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"d9338a1e-0b10-4967-bbb1-44648363e6ea","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:14.295Z","discountId":null,"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null},{"id":"aa223e15-2c7d-412a-b3bd-79c022b1c877","name":"1x Bagel pastrami","price":18.5,"totalPrice":18.5,"status":"PENDING","createdAt":"2026-12-13T20:32:13.994Z","discountId":null,"consumerId":"e6f321a0-1b87-4a68-af7b-0f920012c577","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null},{"id":"19308932-d53a-430b-9420-620cddf1161e","name":"2x Ramen tonkotsu","price":31,"
+=> "totalElements":5002 commandes en tout, de 3 clients différents sur cette page de 3
+
+--- La même, appelée par un client : 403 ---
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=3 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...ZycrV-ltav50'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/admin/orders","status":403,"title":"Forbidden"}
+
+--- La même, sans jeton : 401 ---
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=3
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Authentification requise : envoyez un jeton dans l'en-tête « Authorization: Bearer <jeton> »","instance":"/api/v1/admin/orders","status":401,"title":"Unauthorized"}
+
+===== Passer une commande à « livrée » =====
+Le livreur de démo (livreur@miamzy.fr) livre en ce moment la commande 38415570-bfd6-4d71-aad4-42bd626a8754
+
+--- Un client essaie de la passer à DELIVERED : 403 ---
+
+$ curl -X PATCH http://localhost:8080/api/v1/orders/38415570-bfd6-4d71-aad4-42bd626a8754 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...S8zSNep4-wJc' -d '{"status":"DELIVERED"}'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/orders/38415570-bfd6-4d71-aad4-42bd626a8754","status":403,"title":"Forbidden"}
+
+--- Son livreur la passe à DELIVERED : 200 ---
+
+$ curl -X PATCH http://localhost:8080/api/v1/orders/38415570-bfd6-4d71-aad4-42bd626a8754 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...rsOarBaLNVWY' -d '{"status":"DELIVERED"}'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"38415570-bfd6-4d71-aad4-42bd626a8754","name":"2x Tartiflette","price":40,"totalPrice":40,"status":"DELIVERED","createdAt":"2026-12-13T20:11:51.722Z","discountId":null,"consumerId":"4971b778-f51c-4211-bc38-7189bf3b31db","restaurantId":"6f61f026-a9ea-4312-9db8-37b5e8d0642c","coursierId":"5d2f2fe3-21ed-485f-8565-cc6d11422d87"}
+
+--- Une route ajoutée sans règle d'accès est fermée (refus par défaut) ---
+
+$ curl -X GET http://localhost:8080/api/v1/route-sans-regle
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Authentification requise : envoyez un jeton dans l'en-tête « Authorization: Bearer <jeton> »","instance":"/api/v1/route-sans-regle","status":401,"title":"Unauthorized"}
+
+$ curl -X GET http://localhost:8080/api/v1/route-sans-regle -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...H17S8nm2Aq30'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle ADMIN ne permet pas d'utiliser cette route","instance":"/api/v1/route-sans-regle","status":403,"title":"Forbidden"}

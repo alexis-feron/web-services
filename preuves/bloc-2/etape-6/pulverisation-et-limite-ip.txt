@@ -1,0 +1,47 @@
+===== 1. Pulvérisation : une adresse IP essaie un mot de passe courant sur 25 comptes différents =====
+(source 127.0.0.4 ; aucun compte n'atteint 5 échecs, c'est le compteur par adresse IP qui bloque)
+$ for i in $(seq 1 25); do curl --interface 127.0.0.4 -X POST http://127.0.0.1:8080/api/v1/tokens -d '{"email":"cible$i@example.com","password":"Azerty123"}'; done
+essai  1 -> HTTP 401
+essai  2 -> HTTP 401
+essai  3 -> HTTP 401
+essai  4 -> HTTP 401
+essai  5 -> HTTP 401
+essai  6 -> HTTP 401
+essai  7 -> HTTP 401
+essai  8 -> HTTP 401
+essai  9 -> HTTP 401
+essai 10 -> HTTP 401
+essai 11 -> HTTP 401
+essai 12 -> HTTP 401
+essai 13 -> HTTP 401
+essai 14 -> HTTP 401
+essai 15 -> HTTP 401
+essai 16 -> HTTP 401
+essai 17 -> HTTP 401
+essai 18 -> HTTP 401
+essai 19 -> HTTP 401
+essai 20 -> HTTP 401
+essai 21 -> HTTP 429
+essai 22 -> HTTP 429
+essai 23 -> HTTP 429
+essai 24 -> HTTP 429
+essai 25 -> HTTP 429
+Réponse au 26e essai :
+HTTP/1.1 429 
+Retry-After: 900
+{"detail":"Trop de tentatives de connexion : réessayez dans 900 s","instance":"/api/v1/tokens","status":429,"title":"Too Many Requests"}
+
+===== 2. La limite du TP 1 (60 requêtes/min par IP) passe avant la vérification du jeton =====
+(source 127.0.0.5 ; 65 requêtes avec un jeton bidon : le serveur ne calcule plus de signature après la 60e)
+$ for i in $(seq 1 65); do curl --interface 127.0.0.5 http://127.0.0.1:8080/api/v1/orders -H 'Authorization: Bearer abc.def.ghi'; done | sort | uniq -c
+     62 401
+      3 429
+(un peu plus de 60 : le seau du TP 1 se recharge en continu d'un jeton par seconde pendant la boucle)
+Réponse à la 66e requête (c'est le filtre du TP 1 qui répond, pas Spring Security) :
+HTTP/1.1 429 
+Retry-After: 1
+{"detail":"Trop de requêtes : limite de 60 requêtes par minute dépassée, réessayez dans 1 s","instance":"/api/v1/orders","status":429,"title":"Too Many Requests"}
+
+Pourquoi la limite du TP 1 ne suffit pas pour la connexion : 60 essais par minute et par adresse, c'est 86 400
+mots de passe par jour sur un même compte, et rien n'empêche de répartir l'attaque sur 100 adresses. Ici :
+5 essais par compte (toutes adresses confondues) et 20 par adresse (tous comptes confondus), par 15 minutes.

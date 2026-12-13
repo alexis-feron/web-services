@@ -1,0 +1,23 @@
+La recherche : RestaurantService.list → RestaurantRepository.findByNameContainingIgnoreCase (Spring Data JPA).
+
+$ grep -n -B3 -A4 'findByNameContainingIgnoreCase' miamzy-api/src/main/java/com/miamzy/service/RestaurantService.java
+34-    @Transactional(readOnly = true)
+35-    public Page<RestaurantDTO> list(String query, Pageable pageable) {
+36-        if (query != null && !query.isBlank()) {
+37:            return restaurants.findByNameContainingIgnoreCase(query.trim(), pageable)
+38-                    .map(DtoMapper::toDto);
+39-        }
+40-        return restaurants.findAll(pageable).map(DtoMapper::toDto);
+41-    }
+
+$ grep -n 'findByNameContainingIgnoreCase' miamzy-api/src/main/java/com/miamzy/repository/RestaurantRepository.java
+11:    Page<Restaurant> findByNameContainingIgnoreCase(String name, Pageable pageable);
+
+Aucun texte n'est collé dans une requête : Spring Data génère la requête à partir du NOM de la méthode, et q est
+envoyé à la base comme un paramètre (?), jamais dans le texte SQL. La requête réellement envoyée à SQLite pendant
+la recherche ?q=' OR '1'='1 (journal de l'API, spring.jpa.show-sql=true) :
+Hibernate: select r1_0.id,r1_0.address,r1_0.email,r1_0.name,r1_0.phone from restaurants r1_0 where upper(r1_0.name) like upper(?) escape '\' order by r1_0.name limit ?
+
+Du SQL brut ou du texte collé dans une requête, quelque part dans le projet ?
+$ grep -rnE '@Query|createQuery|createNativeQuery|nativeQuery|JdbcTemplate|Statement|executeQuery|" *\+ *[a-z].*(where|WHERE|select|SELECT)' miamzy-api/src
+(aucun résultat)

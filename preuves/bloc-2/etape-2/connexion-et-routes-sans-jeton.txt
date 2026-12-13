@@ -1,0 +1,50 @@
+===== Étape 2 : connexion, jeton, routes fermées sans jeton =====
+--- Bons identifiants : 200 + jeton signé, 15 min (expiresIn = 900 s) ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"admin@miamzy.fr","password":"miamzy-demo"}'
+HTTP/1.1 200 
+Cache-Control: no-store
+Content-Type: application/json
+{"accessToken":"eyJraWQiOiJIVG5nVWZuQUItNnhBVEs5cHpSLUR5eEJkRGE1SkFMYUtZZGRjMEk0SkRBIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiYzMzOTU1MGMtNDM5ZC00YjJlLTlmNTItNjM2ODM0ZTBjZmNkIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxNzk3MTk0ODE5LCJpYXQiOjE3OTcxOTM5MTksImp0aSI6IjE1ZWQxMzlhLWFjZjYtNDAxNy05YWNhLTFmNmIwNmE3OWFkNyJ9.lREhg4AcCBNLAkO_8ZBdfza7hb_t2hNxBZ5aq0x6Qos","tokenType":"Bearer","expiresIn":900}
+
+Contenu du jeton (décodé, aucune clé n'est nécessaire pour le lire) :
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"c339550c-439d-4b2e-9f52-636834e0cfcd","role":"ADMIN","exp":1797194819,"iat":1797193919,"jti":"15ed139a-acf6-4017-9aca-1f6b06a79ad7"}
+  signature   : lREhg4AcCBNLAkO_8ZBdfza7hb_t2hNxBZ5aq0x6Qos
+
+--- Mauvais mot de passe sur un compte qui existe ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"admin@miamzy.fr","password":"pas-le-bon"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Compte qui n'existe pas : même code, même message ---
+
+$ curl -X POST http://localhost:8080/api/v1/tokens -d '{"email":"personne@miamzy.fr","password":"pas-le-bon"}'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Email ou mot de passe incorrect","instance":"/api/v1/tokens","status":401,"title":"Unauthorized"}
+
+--- Les routes du TP 1 sans jeton : 401 ---
+GET    http://localhost:8080/api/v1/orders                                              -> HTTP 401
+GET    http://localhost:8080/api/v1/orders/19308932-d53a-430b-9420-620cddf1161e         -> HTTP 401
+POST   http://localhost:8080/api/v1/restaurants/00000000-0000-0000-0000-000000000000/orders -> HTTP 401
+POST   http://localhost:8080/api/v1/orders/19308932-d53a-430b-9420-620cddf1161e/payments -> HTTP 401
+GET    http://localhost:8080/api/v1/consumers/00000000-0000-0000-0000-000000000000      -> HTTP 401
+GET    http://localhost:8080/api/v1/restaurants                                         -> HTTP 401
+GET    http://localhost:8080/api/v1/discounts                                           -> HTTP 401
+GET    http://localhost:8080/api/v1/coursiers/00000000-0000-0000-0000-000000000000      -> HTTP 401
+PATCH  http://localhost:8080/api/v1/restaurants/00000000-0000-0000-0000-000000000000    -> HTTP 401
+(le détail d'une de ces réponses :)
+
+$ curl -X GET http://localhost:8080/api/v1/orders
+HTTP/1.1 401 
+WWW-Authenticate: Bearer
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Authentification requise : envoyez un jeton dans l'en-tête « Authorization: Bearer <jeton> »","instance":"/api/v1/orders","status":401,"title":"Unauthorized"}

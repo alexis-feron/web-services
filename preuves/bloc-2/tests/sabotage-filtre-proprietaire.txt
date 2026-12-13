@@ -1,0 +1,27 @@
+Sabotage volontaire (puis annulé) : dans OrderService.findVisible, un CLIENT lit la commande par son seul identifiant
+au lieu de « identifiant ET propriétaire » :
+
+-            case CLIENT -> orders.findByIdAndConsumer_Id(id, me.id());
++            case CLIENT -> orders.findById(id); // SABOTAGE
+
+$ ./mvnw test
+[ERROR] Tests run: 12, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 4.425 s <<< FAILURE! -- in com.miamzy.SecurityAttackTests
+[ERROR] com.miamzy.SecurityAttackTests.consumerCannotAccessOrPayAnotherConsumerOrder -- Time elapsed: 0.267 s <<< FAILURE!
+java.lang.AssertionError: Status expected:<404> but was:<200>
+[ERROR] Tests run: 21, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 9.867 s <<< FAILURE! -- in com.miamzy.SecurityBloc2Test
+[ERROR] com.miamzy.SecurityBloc2Test.otherClientsOrderAndProfileLookLikeTheyDoNotExist -- Time elapsed: 0.043 s <<< FAILURE!
+java.lang.AssertionError: Status expected:<404> but was:<200>
+[ERROR] com.miamzy.SecurityBloc2Test.payingSomeoneElsesOrderIsRefused -- Time elapsed: 0.042 s <<< FAILURE!
+java.lang.AssertionError: Status expected:<404> but was:<201>
+[ERROR]   SecurityAttackTests.consumerCannotAccessOrPayAnotherConsumerOrder:119 Status expected:<404> but was:<200>
+[ERROR]   SecurityBloc2Test.otherClientsOrderAndProfileLookLikeTheyDoNotExist:292 Status expected:<404> but was:<200>
+[ERROR]   SecurityBloc2Test.payingSomeoneElsesOrderIsRefused:311 Status expected:<404> but was:<201>
+[ERROR] Tests run: 49, Failures: 3, Errors: 0, Skipped: 0
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.870 s -- in com.miamzy.ApiProtectionsTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.835 s -- in com.miamzy.MiamzyApiApplicationTests
+[ERROR] Tests run: 12, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 4.425 s <<< FAILURE! -- in com.miamzy.SecurityAttackTests
+[ERROR] Tests run: 21, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 9.867 s <<< FAILURE! -- in com.miamzy.SecurityBloc2Test
+
+Lecture : sans le filtre, Alice lit la commande de Bob (200 au lieu de 404) et la paie (201 au lieu de 404) : 3 tests
+deviennent rouges, dans les tests du bloc 2 et dans les tests d'attaque de l'étape 11. Le code a été restauré (copie de
+sauvegarde, identique à l'octet près), puis toute la suite relancée : voir tests-verts.txt.

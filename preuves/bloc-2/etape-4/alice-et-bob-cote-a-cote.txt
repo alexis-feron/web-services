@@ -1,0 +1,136 @@
+===== Étape 4 : chacun ses commandes =====
+Alice = e6f321a0-1b87-4a68-af7b-0f920012c577, Bob = acd08676-34a8-44c0-a816-903234a6bd3c (identifiants lus dans leurs jetons)
+
+########## Chaque client commande (aucun consumerId envoyé : il vient du jeton) ##########
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/edbf6a4f-66c3-4a86-80c2-0b12ba4064b3/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc' -d '{"items":[{"dishId":"46abda5f-bc5d-4315-b16a-1da3a51094e8","quantity":1}]}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"aa223e15-2c7d-412a-b3bd-79c022b1c877","name":"1x Bagel pastrami","price":18.5,"totalPrice":18.5,"status":"PENDING","createdAt":"2026-12-13T20:32:13.994015100Z","discountId":null,"consumerId":"e6f321a0-1b87-4a68-af7b-0f920012c577","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/edbf6a4f-66c3-4a86-80c2-0b12ba4064b3/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8' -d '{"items":[{"dishId":"46abda5f-bc5d-4315-b16a-1da3a51094e8","quantity":2}]}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"d9338a1e-0b10-4967-bbb1-44648363e6ea","name":"2x Bagel pastrami","price":37.0,"totalPrice":37.0,"status":"PENDING","createdAt":"2026-12-13T20:32:14.295219700Z","discountId":null,"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}
+
+########## Les mêmes requêtes, en tant que Alice ##########
+--- Liste de ses commandes : seulement les siennes ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"aa223e15-2c7d-412a-b3bd-79c022b1c877","name":"1x Bagel pastrami","price":18.5,"totalPrice":18.5,"status":"PENDING","createdAt":"2026-12-13T20:32:13.994Z","discountId":null,"consumerId":"e6f321a0-1b87-4a68-af7b-0f920012c577","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}],"page":{"size":20,"number":0,"totalElements":1,"totalPages":1}}
+--- Sa commande ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"aa223e15-2c7d-412a-b3bd-79c022b1c877","name":"1x Bagel pastrami","price":18.5,"totalPrice":18.5,"status":"PENDING","createdAt":"2026-12-13T20:32:13.994Z","discountId":null,"consumerId":"e6f321a0-1b87-4a68-af7b-0f920012c577","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}
+--- La commande de Bob : 404, comme si elle n'existait pas ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande d9338a1e-0b10-4967-bbb1-44648363e6ea introuvable","instance":"/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea","status":404,"title":"Not Found"}
+--- Une commande qui n'existe vraiment pas : même réponse ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/11111111-2222-3333-4444-555555555555 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande 11111111-2222-3333-4444-555555555555 introuvable","instance":"/api/v1/orders/11111111-2222-3333-4444-555555555555","status":404,"title":"Not Found"}
+--- Son profil ---
+
+$ curl -X GET http://localhost:8080/api/v1/consumers/e6f321a0-1b87-4a68-af7b-0f920012c577 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"e6f321a0-1b87-4a68-af7b-0f920012c577","firstname":"Alice","lastname":"Demo","address":null}
+--- Le profil de Bob : même réponse qu'un profil inexistant ---
+
+$ curl -X GET http://localhost:8080/api/v1/consumers/acd08676-34a8-44c0-a816-903234a6bd3c -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Consommateur acd08676-34a8-44c0-a816-903234a6bd3c introuvable","instance":"/api/v1/consumers/acd08676-34a8-44c0-a816-903234a6bd3c","status":404,"title":"Not Found"}
+--- Payer la commande de Bob : refusé ---
+
+$ curl -X POST http://localhost:8080/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea/payments -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc' -H 'Idempotency-Key: demo-Alice-17971939318168' -d '{"paymentMethod":"CARD"}'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande d9338a1e-0b10-4967-bbb1-44648363e6ea introuvable","instance":"/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea/payments","status":404,"title":"Not Found"}
+
+########## Les mêmes requêtes, en tant que Bob ##########
+--- Liste de ses commandes : seulement les siennes ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"d9338a1e-0b10-4967-bbb1-44648363e6ea","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:14.295Z","discountId":null,"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}],"page":{"size":20,"number":0,"totalElements":1,"totalPages":1}}
+--- Sa commande ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"d9338a1e-0b10-4967-bbb1-44648363e6ea","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:14.295Z","discountId":null,"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}
+--- La commande de Alice : 404, comme si elle n'existait pas ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande aa223e15-2c7d-412a-b3bd-79c022b1c877 introuvable","instance":"/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877","status":404,"title":"Not Found"}
+--- Une commande qui n'existe vraiment pas : même réponse ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/11111111-2222-3333-4444-555555555555 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande 11111111-2222-3333-4444-555555555555 introuvable","instance":"/api/v1/orders/11111111-2222-3333-4444-555555555555","status":404,"title":"Not Found"}
+--- Son profil ---
+
+$ curl -X GET http://localhost:8080/api/v1/consumers/acd08676-34a8-44c0-a816-903234a6bd3c -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"acd08676-34a8-44c0-a816-903234a6bd3c","firstname":"Bob","lastname":"Demo","address":null}
+--- Le profil de Alice : même réponse qu'un profil inexistant ---
+
+$ curl -X GET http://localhost:8080/api/v1/consumers/e6f321a0-1b87-4a68-af7b-0f920012c577 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Consommateur e6f321a0-1b87-4a68-af7b-0f920012c577 introuvable","instance":"/api/v1/consumers/e6f321a0-1b87-4a68-af7b-0f920012c577","status":404,"title":"Not Found"}
+--- Payer la commande de Alice : refusé ---
+
+$ curl -X POST http://localhost:8080/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877/payments -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8' -H 'Idempotency-Key: demo-Bob-17971939318168' -d '{"paymentMethod":"CARD"}'
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Commande aa223e15-2c7d-412a-b3bd-79c022b1c877 introuvable","instance":"/api/v1/orders/aa223e15-2c7d-412a-b3bd-79c022b1c877/payments","status":404,"title":"Not Found"}
+
+--- Commander au nom de Bob en mettant son identifiant dans le corps (Alice) : 403 ---
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/edbf6a4f-66c3-4a86-80c2-0b12ba4064b3/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...uUPcDzcce1Oc' -d '{"items":[{"dishId":"46abda5f-bc5d-4315-b16a-1da3a51094e8","quantity":1}],"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c"}'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Vous ne pouvez commander que pour votre propre compte : retirez consumerId, il est déduit de votre jeton","instance":"/api/v1/restaurants/edbf6a4f-66c3-4a86-80c2-0b12ba4064b3/orders","status":403,"title":"Forbidden"}
+
+--- Contrôle : la commande de Bob n'a pas été payée ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders/d9338a1e-0b10-4967-bbb1-44648363e6ea -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...p3YnhzzO_Sv8'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"d9338a1e-0b10-4967-bbb1-44648363e6ea","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:14.295Z","discountId":null,"consumerId":"acd08676-34a8-44c0-a816-903234a6bd3c","restaurantId":"edbf6a4f-66c3-4a86-80c2-0b12ba4064b3","coursierId":null}

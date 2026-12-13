@@ -1,0 +1,63 @@
+Étape 11 : une seule commande lance tous les tests, ceux du TP 1 compris.
+$ ./mvnw test     (depuis miamzy-api/ ; base de test séparée et vide, comptes et jetons créés par les tests)
+
+[INFO] Tests run: 49, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+SecurityBloc2Test (étapes 1 à 6 du bloc 2) : 21 tests, 0 échec, 0 erreur
+  OK  Étape 1 — l'inscription crée un CLIENT même si on envoie role=ADMIN ; mot de passe haché, jamais renvoyé
+  OK  Étape 2 — bons identifiants : 200 et un jeton signé valable 15 min au plus, sans donnée personnelle
+  OK  Étape 2 — chaque route de l'API répond 401 sans jeton (sauf l'inscription et la connexion)
+  OK  Étape 2 — la documentation (Swagger UI, contrat JSON et YAML) reste publique
+  OK  Étape 2 — mauvais mot de passe et compte inconnu : 401, exactement la même réponse
+  OK  Étape 2 — un jeton expiré (signé avec la bonne clé) : 401
+  OK  Étape 2 — une durée de vie de jeton au-delà de 15 min, ou sous 1 s (ex. « 900 » sans unité), est refusée au démarrage
+  OK  Étape 3 — jeton dont on a changé le rôle à la main (CLIENT → ADMIN), signature d'origine : 401
+  OK  Étape 3 — jeton sans signature (alg: none) : 401
+  OK  Étape 3 — jeton signé avec une autre clé (rôle ADMIN) : 401
+  OK  Étape 4 — commande ou profil d'un autre : 404, la même réponse que s'ils n'existaient pas
+  OK  Étape 4 — commander au nom d'un autre client (consumerId dans le corps) : 403
+  OK  Étape 4 — la liste ne contient que les commandes du client connecté
+  OK  Étape 4 — payer la commande d'un autre : refusé (404), rien n'est débité
+  OK  Étape 4 — un livreur ne voit que les commandes qu'il livre
+  OK  Étape 5 — refus par défaut : une route sans règle est fermée (401 sans jeton, 403 avec)
+  OK  Étape 5 — route admin : toutes les commandes pour l'admin, 403 pour un client ou un livreur, 401 sans jeton
+  OK  Étape 5 — un livreur passe sa commande à « livrée » ; un client ne peut pas (403)
+  OK  Étape 6 — 5 échecs sur un compte : 429 + Retry-After, même avec le bon mot de passe, et rien du mot de passe dans les journaux
+  OK  Étape 6 — un compte qui n'existe pas se bloque aussi : le 429 ne révèle pas quels comptes existent
+  OK  Étape 6 — une adresse IP qui essaie 20 comptes différents est bloquée (pulvérisation de mots de passe)
+
+SecurityAttackTests (étapes 7 à 11 du bloc 2 : une attaque par test) : 12 tests, 0 échec, 0 erreur
+  OK  Attaque 1 (Authentification) : Accès refusé sans jeton (401)
+  OK  Attaque 2 (Intégrité JWT) : Jeton falsifié en rôle ADMIN rejeté (401)
+  OK  Attaque 3 (IDOR / BOLA) : Alice ne peut pas lire ni payer la commande de Bob (404)
+  OK  Attaque 4 (RBAC) : Un client ne peut pas appeler une route admin (403)
+  OK  Attaque 5 (Brute-force) : Blocage 429 avec Retry-After après 5 échecs de connexion
+  OK  Attaque 6a (Mass Assignment) : modifier son profil en envoyant role=admin ne change pas le rôle
+  OK  Attaque 6b (Validation) : une quantité négative ou nulle est refusée (422), rien n'est créé
+  OK  Attaque 6c (Mass Assignment) : le prix, le total et le statut envoyés par le client sont ignorés
+  OK  Attaque 6d (Validation) : un plat d'un autre restaurant (422) ou un statut qui n'existe pas (422)
+  OK  Attaque 7 (Injection SQL) : ?q=piz trouve la pizzeria, ?q=' OR '1'='1 ne renvoie rien
+  OK  Attaque 7b (Jeton partenaire) : lecture du restaurant autorisé, 403 pour un autre, pour créer ou payer
+  OK  Attaque 8 (Révocation) : un jeton partenaire révoqué par l'admin est refusé tout de suite (401)
+
+ApiProtectionsTest (étapes du TP 1, maintenant avec jeton) : 15 tests, 0 échec, 0 erreur
+  OK  Étape 2 — du JSON illisible donne une erreur 4xx, jamais un 500
+  OK  Étape 2 — une commande avec un panier vide est refusée avec le champ à corriger
+  OK  Étape 2 — une commande qui n'existe pas renvoie 404 avec la forme d'erreur commune
+  OK  Étape 3 — demander 100 000 commandes n'en renvoie jamais plus que le maximum (100)
+  OK  Étape 4 — le même paiement envoyé 3 fois avec la même clé ne débite qu'une fois, 3 réponses identiques
+  OK  Étape 4 — un paiement sans clé est refusé avec un message clair, et rien n'est débité
+  OK  Étape 4 — une clé différente crée bien un nouveau paiement
+  OK  Étape 5 — le profil d'un coursier ne renvoie ni email, ni téléphone, ni mot de passe
+  OK  Étape 5 — le profil et la commande ne renvoient ni email, ni téléphone, ni mot de passe
+  OK  Étape 6 — au-delà de 60 requêtes/minute : 429 + Retry-After, sans bloquer un autre client
+  OK  Étape 7 — la remise est appliquée au prix, et une commande sans remise ne change pas
+  OK  Étape 7 — un code promo s'applique au prix ; un code inconnu est refusé avec le champ à corriger
+  OK  Étape 9 — un client abonné en SSE reçoit la nouvelle position du livreur qui lui livre une commande
+  OK  Étape 9 — un livreur qui envoie 50 positions d'affilée reçoit des 429, un autre livreur n'est pas freiné
+  OK  Étape 9 — une position hors limites est refusée avec le champ à corriger
+
+MiamzyApiApplicationTests (démarrage) : 1 tests, 0 échec, 0 erreur
+  OK  contextLoads
+

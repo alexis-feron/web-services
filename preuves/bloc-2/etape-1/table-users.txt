@@ -1,0 +1,35 @@
+Table users de la base SQLite (miamzy-api/miamzy.db), API lancée avec les données de démo.
+
+$ sqlite3 miamzy.db ".schema users"
+CREATE TABLE users (id blob not null, created_at timestamp not null, email varchar(255) not null unique, password_hash varchar(255) not null, role varchar(255) not null check ((role in ('CLIENT','COURSIER','ADMIN','PARTNER'))), primary key (id));
+
+$ sqlite3 -header -column miamzy.db "select role, count(*) as comptes from users group by role"
+role      comptes
+--------  -------
+ADMIN     1      
+CLIENT    46     
+COURSIER  8      
+
+Les comptes de démo nommés (admin, livreur, 2 clients) et Eve, inscrite à l'étape 1 en envoyant role=ADMIN :
+$ sqlite3 -header -column miamzy.db "select email, role, password_hash, created_at from users where ..."
+email                           role      password_hash                                                 created_at         
+------------------------------  --------  ------------------------------------------------------------  -------------------
+admin@miamzy.fr                 ADMIN     $2a$12$G3laBgyaF.yG1iE.rMju5eBjZaERvoxUanXh9zckxnu2OsekpcUcG  2026-12-13 20:31:51
+client1@example.com             CLIENT    $2a$12$tArhTyBdu1D8jNe0mE5Z8uv0K73aQyFwhHjPcfr2NQqAlMtZ4ClhS  2026-12-13 20:31:51
+client2@example.com             CLIENT    $2a$12$iYVW2kAknURHXOH8guq19e6g9neC.8IyOwzIF83uzo7edgYB2.nrO  2026-12-13 20:31:51
+livreur@miamzy.fr               COURSIER  $2a$12$r1zGxnCVl7Hel5dEqw8hk.VwYudOwT4xxeb4pjTcS9q2wsUXvoxMm  2026-12-13 20:31:51
+eve.17971939134507@example.com  CLIENT    $2a$12$QQ6WXpE82f2m.lvRkt31yeIcDxTuhieu89oS/pmQ3rZDif2Wwk.O.  2026-12-13 20:31:54
+
+Les 4 comptes de démo ont le MÊME mot de passe (miamzy-demo), mais des empreintes toutes différentes :
+chaque empreinte BCrypt a son propre sel (les 22 caractères après $2a$12$).
+
+Aucun mot de passe lisible : pas une seule valeur qui ne soit pas une empreinte BCrypt de coût 12.
+$ sqlite3 miamzy.db "select count(*) from users where password_hash not like '$2a$12$%'"
+0
+$ sqlite3 miamzy.db "select count(distinct password_hash), count(*) from users"
+55|55
+
+Les tables de profils n'ont plus de colonne email ni mot de passe (ils sont dans users) :
+$ sqlite3 miamzy.db ".schema consumers" ".schema coursiers"
+CREATE TABLE consumers (id blob not null, address varchar(255), firstname varchar(255) not null, lastname varchar(255) not null, phone varchar(255), primary key (id));
+CREATE TABLE coursiers (id blob not null, firstname varchar(255) not null, lastname varchar(255) not null, phone varchar(255), primary key (id));

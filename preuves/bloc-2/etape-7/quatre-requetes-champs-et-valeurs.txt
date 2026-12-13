@@ -1,0 +1,72 @@
+===== Étape 7 : l'API n'accepte que les champs et les valeurs prévus =====
+Cliente : client2@example.com (a8d1172a-6018-4e1f-9bc6-2562e3fb9da6)
+
+########## 1. Modifier son profil en envoyant "role": "admin" : le rôle ne change pas ##########
+
+$ curl -X PATCH http://localhost:8080/api/v1/consumers/a8d1172a-6018-4e1f-9bc6-2562e3fb9da6 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...4zC3lQ1OgeJ4' -d '{"address":"4 rue Neuve, 69001 Lyon","role":"admin","isAdmin":true}'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","firstname":"Adam","lastname":"Richard","address":"4 rue Neuve, 69001 Lyon"}
+
+Nouvelle connexion : le rôle du jeton vient de la base, toujours CLIENT
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","role":"CLIENT","exp":1797194856,"iat":1797193956,"jti":"8486f22f-7b23-4583-b996-d2b921e6617e"}
+  signature   : k_yN7ufYz_Uy-3Bc2CtR4agUpcTNeiOnfofc5EF01vY
+
+$ curl -X GET http://localhost:8080/api/v1/admin/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/admin/orders","status":403,"title":"Forbidden"}
+
+La carte de Pizzeria Napoli (les prix sont fixés par le serveur) :
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/dishes -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+[{"id":"40489fd7-8654-442c-9ad4-208e4e14a348","name":"Bagel pastrami","price":18.5},{"id":"bfc8a7e9-83ec-4696-99ff-cfc2db132483","name":"Coca-Cola","price":3.5},{"id":"1a636f6d-efc3-4126-8cbc-c2f99718d4b6","name":"Pizza Margherita","price":11},{"id":"46948e73-e607-4d99-ae21-87a16611632b","name":"Poke saumon","price":14.75},{"id":"7a916964-ee74-43a0-872e-368300da66b4","name":"Thé glacé","price":5}]
+
+########## 2. Créer une commande avec une quantité négative : 422 ##########
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY' -d '{"items":[{"dishId":"40489fd7-8654-442c-9ad4-208e4e14a348","quantity":-2}]}'
+HTTP/1.1 422 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"La requête contient des champs invalides, voir 'errors'","instance":"/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders","status":422,"title":"Unprocessable Content","errors":[{"field":"items[0].quantity","message":"doit être supérieur ou égal à 1"}]}
+
+########## 3. Créer une commande en envoyant son propre prix : le prix envoyé est ignoré ##########
+(le client envoie aussi un nom, un total et un statut : tous ignorés, calculés par le serveur)
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY' -d '{"items":[{"dishId":"40489fd7-8654-442c-9ad4-208e4e14a348","quantity":2}],"name":"Cadeau","price":0.01,"totalPrice":0.01,"status":"DELIVERED"}'
+HTTP/1.1 201 
+Location: http://localhost:8080/api/v1/orders/85210a1d-3bfc-47c4-a4e8-41c0e9cb3242
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"id":"85210a1d-3bfc-47c4-a4e8-41c0e9cb3242","name":"2x Bagel pastrami","price":37.0,"totalPrice":37.0,"status":"PENDING","createdAt":"2026-12-13T20:32:37.082338200Z","discountId":null,"consumerId":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","restaurantId":"95287181-2d90-4024-96dc-24fcc08cebb5","coursierId":null}
+
+########## 4. Un statut de commande qui n'existe pas : 422 ##########
+(le livreur de démo, sur une commande qu'il livre)
+
+$ curl -X PATCH http://localhost:8080/api/v1/orders/38415570-bfd6-4d71-aad4-42bd626a8754 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...xie5rbrqcjME' -d '{"status":"TELEPORTED"}'
+HTTP/1.1 422 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Valeur non autorisée pour le champ 'status'","instance":"/api/v1/orders/38415570-bfd6-4d71-aad4-42bd626a8754","status":422,"title":"Unprocessable Content","errors":[{"field":"status","message":"valeur invalide : TELEPORTED"}]}
+
+--- En plus : un plat qui n'est pas à la carte de ce restaurant : 422 ---
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY' -d '{"items":[{"dishId":"33118f74-52bb-4303-8ec2-61b5b9a8fb45","quantity":1}]}'
+HTTP/1.1 422 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"La requête contient des valeurs invalides, voir 'errors'","instance":"/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders","status":422,"title":"Unprocessable Content","errors":[{"field":"items[0].dishId","message":"ce plat n'est pas à la carte de ce restaurant"}]}
+
+--- En plus : du JSON illisible reste un 400 (rien n'a pu être lu) ---
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...nfofc5EF01vY' -d '{"items": ['
+HTTP/1.1 400 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"Corps de requête illisible : JSON mal formé","instance":"/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders","status":400,"title":"Bad Request"}

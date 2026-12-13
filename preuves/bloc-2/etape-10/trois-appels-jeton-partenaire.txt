@@ -1,0 +1,93 @@
+===== Étape 10 : un jeton partenaire en lecture seule =====
+Restaurant autorisé : Pizzeria Napoli (95287181-2d90-4024-96dc-24fcc08cebb5) ; autre restaurant : Sushi Kaito (81dcd3da-7184-47f5-897d-db24876027a0)
+
+--- Un client essaie d'émettre un jeton partenaire : 403 ---
+
+$ curl -X POST http://localhost:8080/api/v1/admin/partners/tokens?partnerName=Pirate&restaurantId=95287181-2d90-4024-96dc-24fcc08cebb5 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...vrb1G5K6ZkBs'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle CLIENT ne permet pas d'utiliser cette route","instance":"/api/v1/admin/partners/tokens","status":403,"title":"Forbidden"}
+
+--- L'admin émet un jeton pour l'appli de statistiques NutriStats, limité à Pizzeria Napoli ---
+
+$ curl -X POST http://localhost:8080/api/v1/admin/partners/tokens?partnerName=NutriStats&restaurantId=95287181-2d90-4024-96dc-24fcc08cebb5 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...RIHAD9WciJ30'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"tokenId":"ec3b6848-b5b2-4e1f-a765-89b9c7fd7fe1","partnerName":"NutriStats","scope":"orders:read","restaurantId":"95287181-2d90-4024-96dc-24fcc08cebb5","consumerId":null,"token":"eyJraWQiOiJIVG5nVWZuQUItNnhBVEs5cHpSLUR5eEJkRGE1SkFMYUtZZGRjMEk0SkRBIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiZWMzYjY4NDgtYjViMi00ZTFmLWE3NjUtODliOWM3ZmQ3ZmUxIiwicm9sZSI6IlBBUlRORVIiLCJleHAiOjE3OTcxOTQ4NjgsImlhdCI6MTc5NzE5Mzk2OCwianRpIjoiZWMzYjY4NDgtYjViMi00ZTFmLWE3NjUtODliOWM3ZmQ3ZmUxIn0.BtuDZdtxX_IcQFEp7YJb1UJS1lUCadylJnnMz3Kc0Js","createdAt":"2026-12-13T20:32:48.270936400Z"}
+
+Contenu du jeton partenaire (ni restaurant ni droit dedans : ils sont relus en base à chaque requête) :
+  en-tête     : {"kid":"HTngUfnAB-6xATK9pzR-DyxBdDa5JALaKYddc0I4JDA","typ":"JWT","alg":"HS256"}
+  contenu     : {"iss":"miamzy-api","sub":"ec3b6848-b5b2-4e1f-a765-89b9c7fd7fe1","role":"PARTNER","exp":1797194868,"iat":1797193968,"jti":"ec3b6848-b5b2-4e1f-a765-89b9c7fd7fe1"}
+  signature   : BtuDZdtxX_IcQFEp7YJb1UJS1lUCadylJnnMz3Kc0Js
+
+########## 1. Lire les commandes de ce restaurant : 200 ##########
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"85210a1d-3bfc-47c4-a4e8-41c0e9cb3242","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:37.082Z","discountId":null,"consumerId":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","restaurantId":"95287181-2d90-4024-96dc-24fcc08cebb5","coursierId":null}],"page":{"size":1,"number":0,"totalElements":203,"totalPages":203}}
+
+########## 2. Créer ou payer une commande : 403 ##########
+
+$ curl -X POST http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js' -d '{"items":[{"dishId":"40489fd7-8654-442c-9ad4-208e4e14a348","quantity":1}]}'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle PARTNER ne permet pas d'utiliser cette route","instance":"/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders","status":403,"title":"Forbidden"}
+
+$ curl -X POST http://localhost:8080/api/v1/orders/85210a1d-3bfc-47c4-a4e8-41c0e9cb3242/payments -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js' -H 'Idempotency-Key: partenaire-17971939671781' -d '{"paymentMethod":"CARD"}'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle PARTNER ne permet pas d'utiliser cette route","instance":"/api/v1/orders/85210a1d-3bfc-47c4-a4e8-41c0e9cb3242/payments","status":403,"title":"Forbidden"}
+
+########## 3. Lire les commandes d'un autre restaurant : 403 ##########
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/81dcd3da-7184-47f5-897d-db24876027a0/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json
+{"detail":"ce jeton partenaire ne donne pas accès aux commandes de ce restaurant","instance":"/api/v1/restaurants/81dcd3da-7184-47f5-897d-db24876027a0/orders","status":403,"title":"Forbidden"}
+
+--- Les autres routes de lecture ne lui sont pas ouvertes non plus : 403 ---
+
+$ curl -X GET http://localhost:8080/api/v1/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js'
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Accès refusé : le rôle PARTNER ne permet pas d'utiliser cette route","instance":"/api/v1/orders","status":403,"title":"Forbidden"}
+
+--- Retirer l'accès à ce partenaire sans toucher aux autres ---
+Un 2e partenaire (RestoDash) reçoit son propre jeton pour le même restaurant :
+
+$ curl -X POST http://localhost:8080/api/v1/admin/partners/tokens?partnerName=RestoDash&restaurantId=95287181-2d90-4024-96dc-24fcc08cebb5 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...RIHAD9WciJ30'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"tokenId":"b61169d4-304c-4dfc-ad5f-60659d0edab0","partnerName":"RestoDash","scope":"orders:read","restaurantId":"95287181-2d90-4024-96dc-24fcc08cebb5","consumerId":null,"token":"eyJraWQiOiJIVG5nVWZuQUItNnhBVEs5cHpSLUR5eEJkRGE1SkFMYUtZZGRjMEk0SkRBIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJtaWFtenktYXBpIiwic3ViIjoiYjYxMTY5ZDQtMzA0Yy00ZGZjLWFkNWYtNjA2NTlkMGVkYWIwIiwicm9sZSI6IlBBUlRORVIiLCJleHAiOjE3OTcxOTQ4NjksImlhdCI6MTc5NzE5Mzk2OSwianRpIjoiYjYxMTY5ZDQtMzA0Yy00ZGZjLWFkNWYtNjA2NTlkMGVkYWIwIn0.2Vm9_aefnO6jIEGX2MG-PCL2wR0DzeH8zchk3ejaSTA","createdAt":"2026-12-13T20:32:49.899394300Z"}
+
+L'admin révoque le jeton de NutriStats : 204
+
+$ curl -X DELETE http://localhost:8080/api/v1/admin/partners/tokens/ec3b6848-b5b2-4e1f-a765-89b9c7fd7fe1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...RIHAD9WciJ30'
+HTTP/1.1 204 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+
+Le jeton de NutriStats, pas encore expiré : 401
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...lJnnMz3Kc0Js'
+HTTP/1.1 401 
+WWW-Authenticate: Bearer error="invalid_token"
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/problem+json;charset=UTF-8
+{"detail":"Jeton invalide ou expiré : connectez-vous (POST /api/v1/tokens) pour en obtenir un nouveau","instance":"/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders","status":401,"title":"Unauthorized"}
+
+Celui de RestoDash marche toujours : 200
+
+$ curl -X GET http://localhost:8080/api/v1/restaurants/95287181-2d90-4024-96dc-24fcc08cebb5/orders?size=1 -H 'Authorization: Bearer eyJraWQiOiJIVG5nVWZuQUIt...8zchk3ejaSTA'
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+Content-Type: application/json
+{"content":[{"id":"85210a1d-3bfc-47c4-a4e8-41c0e9cb3242","name":"2x Bagel pastrami","price":37,"totalPrice":37,"status":"PENDING","createdAt":"2026-12-13T20:32:37.082Z","discountId":null,"consumerId":"a8d1172a-6018-4e1f-9bc6-2562e3fb9da6","restaurantId":"95287181-2d90-4024-96dc-24fcc08cebb5","coursierId":null}],"page":{"size":1,"number":0,"totalElements":203,"totalPages":203}}
